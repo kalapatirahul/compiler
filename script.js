@@ -49,7 +49,7 @@ function getCompilerToken() {
         return token;
     }
 
-    token = prompt("Enter compiler access key:");
+    token = prompt("Enter compiler access key to login:");
 
     if (token === null || !token.trim()) {
         return null;
@@ -152,6 +152,23 @@ function login(event) {
             "This website is only for V Semester IT Students.";
 
         return;
+
+    }
+
+    // REQUEST ACCESS KEY ONLY DURING LOGIN
+
+    if (getWebSocketURL().startsWith("wss://")) {
+
+        const token = getCompilerToken();
+
+        if (!token) {
+
+            error.textContent =
+                "Compiler access key is required.";
+
+            return;
+
+        }
 
     }
 
@@ -759,21 +776,23 @@ function connectTerminal(code) {
 
     }
 
-    // COMPILER ACCESS KEY - ASK ONLY ONCE
+    // USE SAVED ACCESS KEY WITHOUT PASSWORD POPUP
 
     let compilerToken = "";
 
     if (isOnline) {
 
-        compilerToken = getCompilerToken();
+        compilerToken = sessionStorage.getItem(
+            TOKEN_STORAGE_KEY
+        );
 
-        if (!compilerToken) {
+        if (!compilerToken || !compilerToken.trim()) {
 
             appendTerminal(
-                "Compiler access key is required."
+                "Please log out and log in again."
             );
 
-            finishExecution("Execution cancelled.");
+            finishExecution("Login required.");
 
             return;
 
@@ -906,7 +925,7 @@ function connectTerminal(code) {
 
                 break;
 
-            case "error":
+            case "error": {
 
                 const errorMessage = String(
                     message.data || "Unknown server error"
@@ -916,18 +935,26 @@ function connectTerminal(code) {
                     "\n" + errorMessage + "\n"
                 );
 
-                // REMOVE INVALID SAVED ACCESS KEY
+                // CLEAR INVALID ACCESS KEY
+                // NO PASSWORD POPUP DURING EXECUTION
 
                 if (
                     isOnline &&
-                    /unauthorized|authentication|access key|invalid token|access denied/i
-                        .test(errorMessage)
+                    (
+                        message.code === "AUTH_FAILED" ||
+                        /unauthorized|invalid compiler access key/i
+                            .test(errorMessage)
+                    )
                 ) {
 
                     clearCompilerToken();
 
+                    appendTerminal(
+                        "\nPlease log out and log in again.\n"
+                    );
+
                     finishExecution(
-                        "Invalid access key. Click Run to try again."
+                        "Authentication failed."
                     );
 
                     return;
@@ -937,6 +964,8 @@ function connectTerminal(code) {
                 setTerminalInput(false);
 
                 break;
+
+            }
 
             case "finished":
 
@@ -1151,8 +1180,6 @@ function backToModes() {
 function logout() {
 
     if (isRunning) return;
-
-    // CLEAR SAVED ACCESS KEY
 
     clearCompilerToken();
 
