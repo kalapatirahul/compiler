@@ -15,7 +15,7 @@ const LOCAL_WS_URL =
     "ws://127.0.0.1:3000/terminal";
 
 const PRODUCTION_WS_URL =
-    "wss://YOUR-RENDER-SERVICE.onrender.com/terminal";
+    "https://compiler-jra9.onrender.com/terminal";
 
 const $ = id => document.getElementById(id);
 
