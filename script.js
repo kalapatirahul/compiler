@@ -2,7 +2,7 @@
 
 // ========================================
 // AMIH - ADVANCED MECHANISM INTEGRATION HUB
-// WITHOUT FIREBASE
+// RENDER SUPPORT - WITHOUT FIREBASE
 // ========================================
 
 // CONFIGURATION
@@ -12,10 +12,10 @@ const MAX_ROLL = 58;
 const INDENT = "    ";
 
 const LOCAL_WS_URL =
-    `ws://${window.location.hostname || "127.0.0.1"}:3000/terminal`;
+    "ws://127.0.0.1:3000/terminal";
 
 const PRODUCTION_WS_URL =
-    "wss://YOUR-CLOUD-RUN-SERVICE/terminal";
+    "wss://YOUR-RENDER-SERVICE.onrender.com/terminal";
 
 const $ = id => document.getElementById(id);
 
@@ -655,16 +655,26 @@ function clearEditor() {
 function getWebSocketURL() {
 
     const localHosts = [
-
         "localhost",
         "127.0.0.1",
         ""
-
     ];
 
-    return localHosts.includes(window.location.hostname)
-        ? LOCAL_WS_URL
-        : PRODUCTION_WS_URL;
+    const hostname = window.location.hostname;
+
+    if (localHosts.includes(hostname)) {
+
+        return LOCAL_WS_URL;
+
+    }
+
+    if (hostname.endsWith(".onrender.com")) {
+
+        return `wss://${hostname}/terminal`;
+
+    }
+
+    return PRODUCTION_WS_URL;
 
 }
 
@@ -732,17 +742,18 @@ function connectTerminal(code) {
 
     $("output").textContent = "";
 
-    $("terminalStatus").textContent =
-        "Connecting to AMIH server...";
-
     setTerminalInput(false);
 
     const wsUrl = getWebSocketURL();
 
-    if (wsUrl.includes("YOUR-CLOUD-RUN-SERVICE")) {
+    const isOnline = wsUrl.startsWith("wss://");
+
+    // CHECK BACKEND URL
+
+    if (wsUrl.includes("YOUR-RENDER-SERVICE")) {
 
         appendTerminal(
-            "Please configure PRODUCTION_WS_URL in script.js."
+            "Render backend URL is not configured."
         );
 
         finishExecution("Backend URL not configured.");
@@ -750,6 +761,38 @@ function connectTerminal(code) {
         return;
 
     }
+
+    // COMPILER ACCESS KEY
+
+    let compilerToken = "";
+
+    if (isOnline) {
+
+        compilerToken = prompt(
+            "Enter compiler access key:"
+        );
+
+        if (
+            compilerToken === null ||
+            !compilerToken.trim()
+        ) {
+
+            appendTerminal(
+                "Compiler access key is required."
+            );
+
+            finishExecution("Execution cancelled.");
+
+            return;
+
+        }
+
+    }
+
+    $("terminalStatus").textContent =
+        isOnline
+            ? "Connecting to Render server..."
+            : "Connecting to local AMIH server...";
 
     let ws;
 
@@ -780,14 +823,15 @@ function connectTerminal(code) {
         if (ws.readyState === WebSocket.CONNECTING) {
 
             appendTerminal(
-                "\nConnection timed out. Check your backend server."
+                "\nConnection timed out.\n" +
+                "The backend server may be starting. Try again."
             );
 
             finishExecution("Connection timed out.");
 
         }
 
-    }, 10000);
+    }, isOnline ? 90000 : 10000);
 
     // CONNECTION OPEN
 
@@ -807,9 +851,12 @@ function connectTerminal(code) {
         ws.send(JSON.stringify({
 
             type: "start",
-            code: code
+            code: code,
+            token: compilerToken
 
         }));
+
+        compilerToken = "";
 
         $("terminalStatus").textContent =
             "Compiling Java program...";
@@ -905,10 +952,22 @@ function connectTerminal(code) {
 
         if (socket !== ws) return;
 
-        appendTerminal(
-            "\nCannot connect to AMIH server.\n" +
-            "Make sure server.js is running on port 3000."
-        );
+        if (isOnline) {
+
+            appendTerminal(
+                "\nCannot connect to Render backend.\n" +
+                "Check whether your Render service is live " +
+                "and the WebSocket URL is correct."
+            );
+
+        } else {
+
+            appendTerminal(
+                "\nCannot connect to AMIH server.\n" +
+                "Make sure server.js is running on port 3000."
+            );
+
+        }
 
         finishExecution("Connection failed.");
 

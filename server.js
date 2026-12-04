@@ -9,15 +9,21 @@ const os = require("os");
 const app = express();
 const server = http.createServer(app);
 
+const PORT = process.env.PORT || 3000;
+
+const IS_RENDER = Boolean(process.env.RENDER);
+
+const COMPILER_TOKEN = process.env.COMPILER_TOKEN;
+
 const wss = new WebSocket.Server({
     server,
     path: "/terminal",
     maxPayload: 128 * 1024
 });
 
-const PORT = 3000;
-
+// ========================================
 // SERVE WEBSITE
+// ========================================
 
 app.get("/", (req, res) => {
     res.sendFile(path.join(__dirname, "index.html"));
@@ -31,76 +37,133 @@ app.get("/script.js", (req, res) => {
     res.sendFile(path.join(__dirname, "script.js"));
 });
 
+app.get("/health", (req, res) => {
+    res.status(200).json({
+        status: "online",
+        service: "AMIH Compiler"
+    });
+});
+
+// ========================================
 // WEBSOCKET CONNECTION
+// ========================================
 
 wss.on("connection", (ws) => {
 
     let javaProcess = null;
     let workDir = null;
     let timer = null;
+
     let running = false;
     let stopped = false;
+    let acceptingInput = false;
+
     let outputSize = 0;
 
-    function send(type, data) {
+    function send(type, data = {}) {
+
         if (ws.readyState === WebSocket.OPEN) {
+
             ws.send(JSON.stringify({
                 type,
                 ...data
             }));
+
         }
+
     }
 
+    // CLEANUP
+
     function cleanup() {
+
         clearTimeout(timer);
 
+        timer = null;
+
         if (workDir) {
+
             try {
+
                 fs.rmSync(workDir, {
                     recursive: true,
                     force: true
                 });
+
             } catch (error) {
+
                 console.error(error.message);
+
             }
 
             workDir = null;
+
         }
 
         javaProcess = null;
+
         running = false;
+        acceptingInput = false;
+
     }
+
+    // STOP PROGRAM
 
     function stopProgram() {
+
+        stopped = true;
+        acceptingInput = false;
+
         if (javaProcess) {
-            stopped = true;
-            javaProcess.kill();
+
+            javaProcess.kill("SIGKILL");
+
         }
+
     }
 
+    // SEND OUTPUT
+
     function output(data) {
+
+        if (stopped) return;
+
         const text = data.toString();
 
         outputSize += Buffer.byteLength(text);
 
         if (outputSize > 1024 * 1024) {
+
             send("error", {
                 data: "Output limit exceeded."
             });
 
             stopProgram();
+
             return;
+
         }
 
-        send("output", { data: text });
+        send("output", {
+            data: text
+        });
+
     }
+
+    // ========================================
+    // RUN JAVA PROGRAM
+    // ========================================
 
     function runJava() {
 
         if (stopped) {
-            send("stopped", {});
+
+            send("stopped");
+
             cleanup();
+
             return;
+
         }
 
         javaProcess = spawn(
@@ -113,7 +176,11 @@ wss.on("connection", (ws) => {
             ],
             {
                 cwd: workDir,
-                windowsHide: true
+                windowsHide: true,
+                env: {
+                    PATH: process.env.PATH,
+                    SystemRoot: process.env.SystemRoot
+                }
             }
         );
 
@@ -123,12 +190,15 @@ wss.on("connection", (ws) => {
 
         processRef.on("spawn", () => {
 
-            send("started", {});
-            send("input", {});
+            acceptingInput = true;
+
+            send("started");
+            send("input");
 
         });
 
         processRef.stdout.on("data", output);
+
         processRef.stderr.on("data", output);
 
         processRef.on("error", (error) => {
@@ -141,14 +211,16 @@ wss.on("connection", (ws) => {
 
         processRef.on("close", (code) => {
 
+            acceptingInput = false;
+
             if (stopped) {
 
-                send("stopped", {});
+                send("stopped");
 
             } else {
 
                 send("finished", {
-                    exitCode: code
+                    exitCode: code ?? 1
                 });
 
             }
@@ -159,12 +231,46 @@ wss.on("connection", (ws) => {
 
     }
 
+    // ========================================
+    // COMPILE JAVA PROGRAM
+    // ========================================
+
     function compileJava(code) {
 
         if (running) return;
 
+        if (!code.trim()) {
+
+            send("error", {
+                data: "Please enter some Java code."
+            });
+
+            send("finished", {
+                exitCode: 1
+            });
+
+            return;
+
+        }
+
+        if (Buffer.byteLength(code) > 100 * 1024) {
+
+            send("error", {
+                data: "Source code size limit exceeded."
+            });
+
+            send("finished", {
+                exitCode: 1
+            });
+
+            return;
+
+        }
+
         running = true;
         stopped = false;
+        acceptingInput = false;
+
         outputSize = 0;
 
         try {
@@ -178,7 +284,11 @@ wss.on("connection", (ws) => {
                 "Main.java"
             );
 
-            fs.writeFileSync(filePath, code);
+            fs.writeFileSync(
+                filePath,
+                code,
+                "utf8"
+            );
 
         } catch (error) {
 
@@ -191,9 +301,12 @@ wss.on("connection", (ws) => {
             });
 
             cleanup();
+
             return;
 
         }
+
+        // EXECUTION TIME LIMIT
 
         timer = setTimeout(() => {
 
@@ -205,16 +318,25 @@ wss.on("connection", (ws) => {
 
         }, 120000);
 
+        // COMPILE JAVA
+
         javaProcess = spawn(
             "javac",
-            ["Main.java"],
+            ["-encoding", "UTF-8", "Main.java"],
             {
                 cwd: workDir,
-                windowsHide: true
+                windowsHide: true,
+                env: {
+                    PATH: process.env.PATH,
+                    SystemRoot: process.env.SystemRoot
+                }
             }
         );
 
+        javaProcess.stdin.on("error", () => {});
+
         javaProcess.stdout.on("data", output);
+
         javaProcess.stderr.on("data", output);
 
         javaProcess.on("error", (error) => {
@@ -231,7 +353,8 @@ wss.on("connection", (ws) => {
 
             if (stopped) {
 
-                send("stopped", {});
+                send("stopped");
+
                 cleanup();
 
             } else if (code === 0) {
@@ -241,7 +364,7 @@ wss.on("connection", (ws) => {
             } else {
 
                 send("finished", {
-                    exitCode: code
+                    exitCode: code ?? 1
                 });
 
                 cleanup();
@@ -252,13 +375,19 @@ wss.on("connection", (ws) => {
 
     }
 
+    // ========================================
+    // RECEIVE CLIENT MESSAGES
+    // ========================================
+
     ws.on("message", (data) => {
 
         let message;
 
         try {
 
-            message = JSON.parse(data.toString());
+            message = JSON.parse(
+                data.toString()
+            );
 
         } catch {
 
@@ -270,43 +399,112 @@ wss.on("connection", (ws) => {
 
         }
 
-        if (!message || typeof message !== "object") {
+        if (
+            !message ||
+            typeof message !== "object"
+        ) {
+
             return;
+
         }
 
         switch (message.type) {
 
+            // START PROGRAM
+
             case "start":
 
+                if (running) break;
+
+                // RENDER ACCESS KEY VERIFICATION
+
+                if (
+                    IS_RENDER &&
+                    (
+                        !COMPILER_TOKEN ||
+                        message.token !== COMPILER_TOKEN
+                    )
+                ) {
+
+                    send("error", {
+                        data: "Unauthorized access. Invalid compiler access key."
+                    });
+
+                    send("finished", {
+                        exitCode: 1
+                    });
+
+                    break;
+
+                }
+
                 if (typeof message.code === "string") {
+
                     compileJava(message.code);
+
+                } else {
+
+                    send("error", {
+                        data: "Invalid Java source code."
+                    });
+
+                    send("finished", {
+                        exitCode: 1
+                    });
+
                 }
 
                 break;
 
+            // RUNTIME INPUT
+
             case "input":
 
                 if (
+                    running &&
+                    acceptingInput &&
                     javaProcess &&
                     javaProcess.stdin.writable &&
                     typeof message.data === "string"
                 ) {
 
-                    javaProcess.stdin.write(message.data);
+                    javaProcess.stdin.write(
+                        message.data
+                    );
 
                 }
 
                 break;
 
+            // STOP PROGRAM
+
             case "stop":
 
-                stopProgram();
+                if (running) {
+
+                    stopProgram();
+
+                } else {
+
+                    send("stopped");
+
+                }
 
                 break;
+
+            default:
+
+                send("error", {
+                    data: "Unknown request type."
+                });
 
         }
 
     });
+
+    // ========================================
+    // CONNECTION CLOSED
+    // ========================================
 
     ws.on("close", () => {
 
@@ -322,17 +520,46 @@ wss.on("connection", (ws) => {
 
     });
 
-    ws.on("error", () => {
+    // ========================================
+    // CONNECTION ERROR
+    // ========================================
+
+    ws.on("error", (error) => {
+
+        console.error(
+            "WebSocket error:",
+            error.message
+        );
+
         stopProgram();
+
     });
 
 });
 
+// ========================================
 // START SERVER
+// ========================================
 
-server.listen(PORT, "127.0.0.1", () => {
+const HOST = IS_RENDER
+    ? "0.0.0.0"
+    : "127.0.0.1";
 
-    console.log("AMIH Server is running!");
-    console.log("http://127.0.0.1:3000");
+server.listen(PORT, HOST, () => {
+
+    console.log("================================");
+    console.log("AMIH Compiler Server is running!");
+    console.log(`Port: ${PORT}`);
+    console.log(`Host: ${HOST}`);
+    console.log(`Environment: ${IS_RENDER ? "Render" : "Local"}`);
+    console.log("================================");
+
+    if (!IS_RENDER) {
+
+        console.log(
+            `http://127.0.0.1:${PORT}`
+        );
+
+    }
 
 });
