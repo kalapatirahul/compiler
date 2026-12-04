@@ -1,20 +1,19 @@
 const express = require("express");
 const http = require("http");
 const WebSocket = require("ws");
-const { spawn } = require("child_process");
-const fs = require("fs");
 const path = require("path");
-const os = require("os");
-const crypto = require("crypto");
 
 const app = express();
 const server = http.createServer(app);
 
 const PORT = process.env.PORT || 3000;
-
 const IS_RENDER = Boolean(process.env.RENDER);
 
-const COMPILER_TOKEN = process.env.COMPILER_TOKEN;
+const MAX_CODE_SIZE = 100 * 1024;
+const MAX_OUTPUT_SIZE = 1024 * 1024;
+const MAX_ACTIVE_PROGRAMS = 2;
+
+let activePrograms = 0;
 
 const wss = new WebSocket.Server({
     server,
@@ -22,86 +21,48 @@ const wss = new WebSocket.Server({
     maxPayload: 128 * 1024
 });
 
-// AUTHENTICATION
-
-function verifyToken(token) {
-
-    if (!IS_RENDER) {
-        return true;
-    }
-
-    if (!COMPILER_TOKEN || typeof token !== "string") {
-        return false;
-    }
-
-    const expected = Buffer.from(COMPILER_TOKEN);
-    const received = Buffer.from(token);
-
-    if (expected.length !== received.length) {
-        return false;
-    }
-
-    return crypto.timingSafeEqual(
-        expected,
-        received
-    );
-
-}
-
 // SERVE WEBSITE
 
 app.get("/", (req, res) => {
-
-    res.sendFile(
-        path.join(__dirname, "index.html")
-    );
-
+    res.sendFile(path.join(__dirname, "index.html"));
 });
 
 app.get("/style.css", (req, res) => {
-
-    res.sendFile(
-        path.join(__dirname, "style.css")
-    );
-
+    res.sendFile(path.join(__dirname, "style.css"));
 });
 
 app.get("/script.js", (req, res) => {
-
     res.setHeader("Cache-Control", "no-cache");
 
-    res.sendFile(
-        path.join(__dirname, "script.js")
-    );
-
+    res.sendFile(path.join(__dirname, "script.js"));
 });
 
 // HEALTH CHECK
 
 app.get("/health", (req, res) => {
-
     res.status(200).json({
         status: "online",
-        service: "AMIH Compiler"
+        service: "AMIH Compiler",
+        executionConfigured: Boolean(
+            process.env.E2B_API_KEY &&
+            process.env.E2B_TEMPLATE
+        )
     });
-
 });
 
 // WEBSOCKET CONNECTION
 
 wss.on("connection", (ws) => {
 
-    let javaProcess = null;
-    let workDir = null;
-    let timer = null;
+    let sandbox = null;
+    let command = null;
 
     let running = false;
     let stopped = false;
     let acceptingInput = false;
 
-    let authenticated = !IS_RENDER;
-
     let outputSize = 0;
+    let timer = null;
 
     // SEND MESSAGE
 
@@ -118,72 +79,23 @@ wss.on("connection", (ws) => {
 
     }
 
-    // CLEANUP
-
-    function cleanup() {
-
-        clearTimeout(timer);
-
-        timer = null;
-
-        if (workDir) {
-
-            try {
-
-                fs.rmSync(workDir, {
-                    recursive: true,
-                    force: true
-                });
-
-            } catch (error) {
-
-                console.error(error.message);
-
-            }
-
-            workDir = null;
-
-        }
-
-        javaProcess = null;
-
-        running = false;
-        acceptingInput = false;
-
-    }
-
-    // STOP PROGRAM
-
-    function stopProgram() {
-
-        stopped = true;
-        acceptingInput = false;
-
-        if (javaProcess) {
-
-            javaProcess.kill("SIGKILL");
-
-        }
-
-    }
-
     // SEND OUTPUT
 
     function output(data) {
 
         if (stopped) return;
 
-        const text = data.toString();
+        const text = String(data);
 
         outputSize += Buffer.byteLength(text);
 
-        if (outputSize > 1024 * 1024) {
+        if (outputSize > MAX_OUTPUT_SIZE) {
 
             send("error", {
                 data: "Output limit exceeded."
             });
 
-            stopProgram();
+            void stopProgram();
 
             return;
 
@@ -195,89 +107,32 @@ wss.on("connection", (ws) => {
 
     }
 
-    // RUN JAVA PROGRAM
+    // STOP PROGRAM
 
-    function runJava() {
+    async function stopProgram() {
 
-        if (stopped) {
+        stopped = true;
+        acceptingInput = false;
 
-            send("stopped");
+        if (sandbox) {
 
-            cleanup();
+            try {
 
-            return;
+                await sandbox.kill();
+
+            } catch (error) {
+
+                console.error(error.message);
+
+            }
 
         }
 
-        javaProcess = spawn(
-            "java",
-            [
-                "-Xmx128m",
-                "-cp",
-                workDir,
-                "Main"
-            ],
-            {
-                cwd: workDir,
-                windowsHide: true,
-                env: {
-                    PATH: process.env.PATH,
-                    SystemRoot: process.env.SystemRoot
-                }
-            }
-        );
-
-        const processRef = javaProcess;
-
-        processRef.stdin.on("error", () => {});
-
-        processRef.on("spawn", () => {
-
-            acceptingInput = true;
-
-            send("started");
-
-            send("input");
-
-        });
-
-        processRef.stdout.on("data", output);
-
-        processRef.stderr.on("data", output);
-
-        processRef.on("error", (error) => {
-
-            send("error", {
-                data: error.message
-            });
-
-        });
-
-        processRef.on("close", (code) => {
-
-            acceptingInput = false;
-
-            if (stopped) {
-
-                send("stopped");
-
-            } else {
-
-                send("finished", {
-                    exitCode: code ?? 1
-                });
-
-            }
-
-            cleanup();
-
-        });
-
     }
 
-    // COMPILE JAVA PROGRAM
+    // RUN JAVA PROGRAM
 
-    function compileJava(code) {
+    async function compileJava(code) {
 
         if (running) return;
 
@@ -295,7 +150,7 @@ wss.on("connection", (ws) => {
 
         }
 
-        if (Buffer.byteLength(code) > 100 * 1024) {
+        if (Buffer.byteLength(code) > MAX_CODE_SIZE) {
 
             send("error", {
                 data: "Source code size limit exceeded."
@@ -309,46 +164,43 @@ wss.on("connection", (ws) => {
 
         }
 
-        running = true;
-        stopped = false;
-        acceptingInput = false;
-
-        outputSize = 0;
-
-        try {
-
-            workDir = fs.mkdtempSync(
-                path.join(os.tmpdir(), "amih-")
-            );
-
-            const filePath = path.join(
-                workDir,
-                "Main.java"
-            );
-
-            fs.writeFileSync(
-                filePath,
-                code,
-                "utf8"
-            );
-
-        } catch (error) {
+        if (activePrograms >= MAX_ACTIVE_PROGRAMS) {
 
             send("error", {
-                data: error.message
+                data: "Server is busy. Please try again."
             });
 
             send("finished", {
                 exitCode: 1
             });
 
-            cleanup();
+            return;
+
+        }
+
+        if (
+            !process.env.E2B_API_KEY ||
+            !process.env.E2B_TEMPLATE
+        ) {
+
+            send("error", {
+                data: "Java execution service is not configured."
+            });
+
+            send("finished", {
+                exitCode: 1
+            });
 
             return;
 
         }
 
-        // EXECUTION TIME LIMIT
+        running = true;
+        stopped = false;
+        acceptingInput = false;
+        outputSize = 0;
+
+        activePrograms++;
 
         timer = setTimeout(() => {
 
@@ -356,70 +208,152 @@ wss.on("connection", (ws) => {
                 data: "Execution time limit exceeded."
             });
 
-            stopProgram();
+            void stopProgram();
 
         }, 120000);
 
-        // COMPILE JAVA
+        let exitCode = 1;
 
-        javaProcess = spawn(
-            "javac",
-            ["-encoding", "UTF-8", "Main.java"],
-            {
-                cwd: workDir,
-                windowsHide: true,
-                env: {
-                    PATH: process.env.PATH,
-                    SystemRoot: process.env.SystemRoot
+        try {
+
+            const { Sandbox } = await import("e2b");
+
+            sandbox = await Sandbox.create(
+                process.env.E2B_TEMPLATE,
+                {
+                    timeoutMs: 120000,
+                    allowInternetAccess: false
                 }
+            );
+
+            if (stopped) return;
+
+            // CREATE JAVA FILE
+
+            await sandbox.files.write(
+                "/tmp/Main.java",
+                code
+            );
+
+            if (stopped) return;
+
+            // COMPILE JAVA
+
+            const compileResult =
+                await sandbox.commands.run(
+                    "javac -encoding UTF-8 -d /tmp /tmp/Main.java",
+                    {
+                        timeoutMs: 30000,
+                        onStdout: output,
+                        onStderr: output
+                    }
+                );
+
+            if (compileResult.exitCode !== 0) {
+
+                exitCode = compileResult.exitCode;
+                return;
+
             }
-        );
 
-        javaProcess.stdin.on("error", () => {});
+            if (stopped) return;
 
-        javaProcess.stdout.on("data", output);
+            // EXECUTE JAVA
 
-        javaProcess.stderr.on("data", output);
+            command = await sandbox.commands.run(
+                "java -Xmx128m -cp /tmp Main",
+                {
+                    background: true,
+                    stdin: true,
+                    timeoutMs: 60000,
+                    onStdout: output,
+                    onStderr: output
+                }
+            );
 
-        javaProcess.on("error", (error) => {
+            if (stopped) return;
 
-            send("error", {
-                data: error.message
-            });
+            acceptingInput = true;
 
-        });
+            send("started");
+            send("input");
 
-        javaProcess.on("close", (code) => {
+            const result = await command.wait();
 
-            javaProcess = null;
+            exitCode = result.exitCode;
+
+        } catch (error) {
+
+            if (!stopped) {
+
+                if (typeof error.exitCode === "number") {
+
+                    exitCode = error.exitCode;
+
+                    send("error", {
+                        data: "Java program exited with code " +
+                            exitCode
+                    });
+
+                } else {
+
+                    send("error", {
+                        data: "Execution service error."
+                    });
+
+                    console.error(error.message);
+
+                }
+
+            }
+
+        } finally {
+
+            clearTimeout(timer);
+
+            timer = null;
+            acceptingInput = false;
+
+            if (sandbox) {
+
+                try {
+
+                    await sandbox.kill();
+
+                } catch (error) {
+
+                    console.error(error.message);
+
+                }
+
+            }
+
+            sandbox = null;
+            command = null;
+
+            running = false;
+
+            activePrograms--;
 
             if (stopped) {
 
                 send("stopped");
 
-                cleanup();
-
-            } else if (code === 0) {
-
-                runJava();
-
             } else {
 
                 send("finished", {
-                    exitCode: code ?? 1
+                    exitCode: exitCode
                 });
-
-                cleanup();
 
             }
 
-        });
+        }
 
     }
 
     // RECEIVE CLIENT MESSAGES
 
-    ws.on("message", (data) => {
+    ws.on("message", async (data) => {
 
         let message;
 
@@ -450,65 +384,15 @@ wss.on("connection", (ws) => {
 
         switch (message.type) {
 
-            // AUTHENTICATE USER
-
-            case "authenticate":
-
-                if (running) break;
-
-                authenticated = verifyToken(
-                    message.token
-                );
-
-                if (authenticated) {
-
-                    send("authenticated", {
-                        success: true
-                    });
-
-                } else {
-
-                    send("error", {
-                        code: "AUTH_FAILED",
-                        data: "Invalid compiler access key."
-                    });
-
-                }
-
-                break;
-
             // START PROGRAM
 
             case "start":
 
                 if (running) break;
 
-                if (!authenticated) {
-
-                    authenticated = verifyToken(
-                        message.token
-                    );
-
-                }
-
-                if (!authenticated) {
-
-                    send("error", {
-                        code: "AUTH_FAILED",
-                        data: "Unauthorized access. Invalid compiler access key."
-                    });
-
-                    send("finished", {
-                        exitCode: 1
-                    });
-
-                    break;
-
-                }
-
                 if (typeof message.code === "string") {
 
-                    compileJava(message.code);
+                    void compileJava(message.code);
 
                 } else {
 
@@ -529,17 +413,27 @@ wss.on("connection", (ws) => {
             case "input":
 
                 if (
-                    authenticated &&
                     running &&
                     acceptingInput &&
-                    javaProcess &&
-                    javaProcess.stdin.writable &&
-                    typeof message.data === "string"
+                    !stopped &&
+                    command &&
+                    typeof message.data === "string" &&
+                    Buffer.byteLength(message.data) <= 4096
                 ) {
 
-                    javaProcess.stdin.write(
-                        message.data
-                    );
+                    try {
+
+                        await command.sendStdin(
+                            message.data
+                        );
+
+                    } catch (error) {
+
+                        send("error", {
+                            data: "Unable to send input."
+                        });
+
+                    }
 
                 }
 
@@ -549,20 +443,9 @@ wss.on("connection", (ws) => {
 
             case "stop":
 
-                if (!authenticated) {
-
-                    send("error", {
-                        code: "AUTH_FAILED",
-                        data: "Authentication required."
-                    });
-
-                    break;
-
-                }
-
                 if (running) {
 
-                    stopProgram();
+                    await stopProgram();
 
                 } else {
 
@@ -588,15 +471,9 @@ wss.on("connection", (ws) => {
 
     ws.on("close", () => {
 
-        authenticated = false;
+        if (running) {
 
-        if (javaProcess) {
-
-            stopProgram();
-
-        } else {
-
-            cleanup();
+            void stopProgram();
 
         }
 
@@ -611,7 +488,11 @@ wss.on("connection", (ws) => {
             error.message
         );
 
-        stopProgram();
+        if (running) {
+
+            void stopProgram();
+
+        }
 
     });
 
@@ -623,23 +504,13 @@ const HOST = IS_RENDER
     ? "0.0.0.0"
     : "127.0.0.1";
 
-if (IS_RENDER && !COMPILER_TOKEN) {
-
-    console.error(
-        "COMPILER_TOKEN is missing in Render environment variables."
-    );
-
-    process.exit(1);
-
-}
-
 server.listen(PORT, HOST, () => {
 
     console.log("================================");
     console.log("AMIH Compiler Server is running!");
     console.log(`Port: ${PORT}`);
     console.log(`Host: ${HOST}`);
-    console.log(`Environment: ${IS_RENDER ? "Render" : "Local"}`);
+    console.log("Password-free frontend enabled");
     console.log("================================");
 
     if (!IS_RENDER) {
