@@ -1,9 +1,7 @@
 "use strict";
 
 // AMIH - ADVANCED MECHANISM INTEGRATION HUB
-// RENDER SUPPORT - WITHOUT FIREBASE
-
-// CONFIGURATION
+// PASSWORD-FREE FRONTEND
 
 const MIN_ROLL = 1;
 const MAX_ROLL = 58;
@@ -14,8 +12,6 @@ const LOCAL_WS_URL =
 
 const PRODUCTION_WS_URL =
     "wss://compiler-jra9.onrender.com/terminal";
-
-const TOKEN_STORAGE_KEY = "amihCompilerToken";
 
 const $ = id => document.getElementById(id);
 
@@ -37,41 +33,6 @@ let stopRequested = false;
 let connectionTimer = null;
 let stopTimer = null;
 
-// COMPILER ACCESS KEY
-
-function getCompilerToken() {
-
-    let token = sessionStorage.getItem(
-        TOKEN_STORAGE_KEY
-    );
-
-    if (token && token.trim()) {
-        return token;
-    }
-
-    token = prompt("Enter compiler access key to login:");
-
-    if (token === null || !token.trim()) {
-        return null;
-    }
-
-    sessionStorage.setItem(
-        TOKEN_STORAGE_KEY,
-        token
-    );
-
-    return token;
-
-}
-
-function clearCompilerToken() {
-
-    sessionStorage.removeItem(
-        TOKEN_STORAGE_KEY
-    );
-
-}
-
 // PAGE NAVIGATION
 
 function show(pageId) {
@@ -84,12 +45,10 @@ function show(pageId) {
     ];
 
     pages.forEach(id => {
-
         $(id).classList.toggle(
             "hidden",
             id !== pageId
         );
-
     });
 
 }
@@ -111,21 +70,14 @@ function login(event) {
     error.textContent = "";
 
     if (!name) {
-
-        error.textContent =
-            "Please enter your name.";
-
+        error.textContent = "Please enter your name.";
         return;
-
     }
 
     if (name.length > 80) {
-
         error.textContent =
             "Name must be 80 characters or fewer.";
-
         return;
-
     }
 
     const match = rollNumber.match(
@@ -133,12 +85,9 @@ function login(event) {
     );
 
     if (!match) {
-
         error.textContent =
             "This website is only for V Semester IT Students.";
-
         return;
-
     }
 
     const rollSuffix = Number(match[1]);
@@ -147,29 +96,9 @@ function login(event) {
         rollSuffix < MIN_ROLL ||
         rollSuffix > MAX_ROLL
     ) {
-
         error.textContent =
             "This website is only for V Semester IT Students.";
-
         return;
-
-    }
-
-    // REQUEST ACCESS KEY ONLY DURING LOGIN
-
-    if (getWebSocketURL().startsWith("wss://")) {
-
-        const token = getCompilerToken();
-
-        if (!token) {
-
-            error.textContent =
-                "Compiler access key is required.";
-
-            return;
-
-        }
-
     }
 
     student.rollNumber = rollNumber;
@@ -241,7 +170,6 @@ function finishPrankSetup() {
     clearTerminal();
 
     show("editorPage");
-
     $("codeEditor").focus();
 
 }
@@ -759,8 +687,6 @@ function connectTerminal(code) {
 
     const isOnline = wsUrl.startsWith("wss://");
 
-    // CHECK BACKEND URL
-
     if (
         !wsUrl.startsWith("ws://") &&
         !wsUrl.startsWith("wss://")
@@ -773,30 +699,6 @@ function connectTerminal(code) {
         finishExecution("Invalid backend URL.");
 
         return;
-
-    }
-
-    // USE SAVED ACCESS KEY WITHOUT PASSWORD POPUP
-
-    let compilerToken = "";
-
-    if (isOnline) {
-
-        compilerToken = sessionStorage.getItem(
-            TOKEN_STORAGE_KEY
-        );
-
-        if (!compilerToken || !compilerToken.trim()) {
-
-            appendTerminal(
-                "Please log out and log in again."
-            );
-
-            finishExecution("Login required.");
-
-            return;
-
-        }
 
     }
 
@@ -861,11 +763,8 @@ function connectTerminal(code) {
 
         ws.send(JSON.stringify({
             type: "start",
-            code: code,
-            token: compilerToken
+            code: code
         }));
-
-        compilerToken = "";
 
         $("terminalStatus").textContent =
             "Compiling Java program...";
@@ -925,47 +824,17 @@ function connectTerminal(code) {
 
                 break;
 
-            case "error": {
-
-                const errorMessage = String(
-                    message.data || "Unknown server error"
-                );
+            case "error":
 
                 appendTerminal(
-                    "\n" + errorMessage + "\n"
+                    "\n" +
+                    (message.data || "Unknown server error") +
+                    "\n"
                 );
-
-                // CLEAR INVALID ACCESS KEY
-                // NO PASSWORD POPUP DURING EXECUTION
-
-                if (
-                    isOnline &&
-                    (
-                        message.code === "AUTH_FAILED" ||
-                        /unauthorized|invalid compiler access key/i
-                            .test(errorMessage)
-                    )
-                ) {
-
-                    clearCompilerToken();
-
-                    appendTerminal(
-                        "\nPlease log out and log in again.\n"
-                    );
-
-                    finishExecution(
-                        "Authentication failed."
-                    );
-
-                    return;
-
-                }
 
                 setTerminalInput(false);
 
                 break;
-
-            }
 
             case "finished":
 
@@ -1180,8 +1049,6 @@ function backToModes() {
 function logout() {
 
     if (isRunning) return;
-
-    clearCompilerToken();
 
     student = {
         rollNumber: "",
