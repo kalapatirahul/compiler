@@ -1,9 +1,7 @@
 "use strict";
 
-// ========================================
 // AMIH - ADVANCED MECHANISM INTEGRATION HUB
 // RENDER SUPPORT - WITHOUT FIREBASE
-// ========================================
 
 // CONFIGURATION
 
@@ -37,9 +35,7 @@ let stopRequested = false;
 let connectionTimer = null;
 let stopTimer = null;
 
-// ========================================
 // PAGE NAVIGATION
-// ========================================
 
 function show(pageId) {
 
@@ -51,19 +47,15 @@ function show(pageId) {
     ];
 
     pages.forEach(id => {
-
         $(id).classList.toggle(
             "hidden",
             id !== pageId
         );
-
     });
 
 }
 
-// ========================================
 // LOGIN
-// ========================================
 
 function login(event) {
 
@@ -80,19 +72,14 @@ function login(event) {
     error.textContent = "";
 
     if (!name) {
-
         error.textContent = "Please enter your name.";
         return;
-
     }
 
     if (name.length > 80) {
-
         error.textContent =
             "Name must be 80 characters or fewer.";
-
         return;
-
     }
 
     const match = rollNumber.match(
@@ -100,12 +87,9 @@ function login(event) {
     );
 
     if (!match) {
-
         error.textContent =
             "This website is only for V Semester IT Students.";
-
         return;
-
     }
 
     const rollSuffix = Number(match[1]);
@@ -114,12 +98,9 @@ function login(event) {
         rollSuffix < MIN_ROLL ||
         rollSuffix > MAX_ROLL
     ) {
-
         error.textContent =
             "This website is only for V Semester IT Students.";
-
         return;
-
     }
 
     student.rollNumber = rollNumber;
@@ -132,9 +113,7 @@ function login(event) {
 
 }
 
-// ========================================
 // MODE SELECTION
-// ========================================
 
 function openMode(mode) {
 
@@ -168,9 +147,7 @@ function openMode(mode) {
 
 }
 
-// ========================================
 // PRANK MODE SETUP
-// ========================================
 
 function finishPrankSetup() {
 
@@ -178,10 +155,8 @@ function finishPrankSetup() {
         $("secretCode").value;
 
     if (!enteredCode.trim()) {
-
         alert("Please enter a secret code first.");
         return;
-
     }
 
     secretCode = enteredCode;
@@ -195,23 +170,18 @@ function finishPrankSetup() {
     clearTerminal();
 
     show("editorPage");
-
     $("codeEditor").focus();
 
 }
 
-// ========================================
 // EDITOR UTILITIES
-// ========================================
 
 const BRACKET_PAIRS = {
-
     "{": "}",
     "(": ")",
     "[": "]",
     '"': '"',
     "'": "'"
-
 };
 
 function insertText(editor, text, start, end, cursor) {
@@ -245,9 +215,7 @@ function getIndentation(line) {
 
 }
 
-// ========================================
 // PRACTICE MODE
-// ========================================
 
 function handlePracticeKey(event) {
 
@@ -452,9 +420,7 @@ function handlePracticeKey(event) {
 
 }
 
-// ========================================
 // PRANK MODE
-// ========================================
 
 function handlePrankKey(event) {
 
@@ -524,21 +490,17 @@ function preventPrankEditing(event) {
 
 }
 
-// ========================================
 // FILE NAME
-// ========================================
 
 function updateFileName() {
 
     const language = $("language").value;
 
     const fileNames = {
-
         java: "Main.java",
         python: "main.py",
         c: "main.c",
         cpp: "main.cpp"
-
     };
 
     $("fileName").textContent =
@@ -546,9 +508,7 @@ function updateFileName() {
 
 }
 
-// ========================================
 // LINE NUMBERS
-// ========================================
 
 function updateLineNumbers() {
 
@@ -568,9 +528,7 @@ function updateLineNumbers() {
 
 }
 
-// ========================================
 // TERMINAL UTILITIES
-// ========================================
 
 function appendTerminal(text) {
 
@@ -625,9 +583,7 @@ function setTerminalInput(enabled) {
 
 }
 
-// ========================================
 // CLEAR CODE
-// ========================================
 
 function clearEditor() {
 
@@ -648,29 +604,18 @@ function clearEditor() {
 
 }
 
-// ========================================
 // WEBSOCKET URL
-// ========================================
 
 function getWebSocketURL() {
 
-    const localHosts = [
-        "localhost",
-        "127.0.0.1",
-        ""
-    ];
-
     const hostname = window.location.hostname;
 
-    if (localHosts.includes(hostname)) {
+    if (
+        ["localhost", "127.0.0.1", ""]
+            .includes(hostname)
+    ) {
 
         return LOCAL_WS_URL;
-
-    }
-
-    if (hostname.endsWith(".onrender.com")) {
-
-        return `wss://${hostname}/terminal`;
 
     }
 
@@ -678,9 +623,7 @@ function getWebSocketURL() {
 
 }
 
-// ========================================
 // RUN AND STOP BUTTONS
-// ========================================
 
 function resetRunButtons() {
 
@@ -700,9 +643,7 @@ function resetRunButtons() {
 
 }
 
-// ========================================
 // FINISH EXECUTION
-// ========================================
 
 function finishExecution(status) {
 
@@ -734,9 +675,7 @@ function finishExecution(status) {
 
 }
 
-// ========================================
 // WEBSOCKET CONNECTION
-// ========================================
 
 function connectTerminal(code) {
 
@@ -750,13 +689,16 @@ function connectTerminal(code) {
 
     // CHECK BACKEND URL
 
-    if (wsUrl.includes("YOUR-RENDER-SERVICE")) {
+    if (
+        !wsUrl.startsWith("ws://") &&
+        !wsUrl.startsWith("wss://")
+    ) {
 
         appendTerminal(
-            "Render backend URL is not configured."
+            "Invalid WebSocket URL: " + wsUrl
         );
 
-        finishExecution("Backend URL not configured.");
+        finishExecution("Invalid backend URL.");
 
         return;
 
@@ -849,11 +791,9 @@ function connectTerminal(code) {
         }
 
         ws.send(JSON.stringify({
-
             type: "start",
             code: code,
             token: compilerToken
-
         }));
 
         compilerToken = "";
@@ -956,8 +896,8 @@ function connectTerminal(code) {
 
             appendTerminal(
                 "\nCannot connect to Render backend.\n" +
-                "Check whether your Render service is live " +
-                "and the WebSocket URL is correct."
+                "Backend URL: " + wsUrl + "\n" +
+                "Check whether your Render service is live."
             );
 
         } else {
@@ -985,9 +925,7 @@ function connectTerminal(code) {
 
 }
 
-// ========================================
 // RUNTIME INPUT
-// ========================================
 
 function sendTerminalInput() {
 
@@ -1001,10 +939,8 @@ function sendTerminalInput() {
     const input = $("terminalInput").value;
 
     socket.send(JSON.stringify({
-
         type: "input",
         data: input + "\n"
-
     }));
 
     appendTerminal(input + "\n");
@@ -1018,9 +954,7 @@ function sendTerminalInput() {
 
 }
 
-// ========================================
 // RUN CODE
-// ========================================
 
 function runCode() {
 
@@ -1078,9 +1012,7 @@ function runCode() {
 
 }
 
-// ========================================
 // STOP PROGRAM
-// ========================================
 
 function stopProgram() {
 
@@ -1098,9 +1030,7 @@ function stopProgram() {
     if (socket.readyState === WebSocket.OPEN) {
 
         socket.send(JSON.stringify({
-
             type: "stop"
-
         }));
 
         stopTimer = setTimeout(() => {
@@ -1123,9 +1053,7 @@ function stopProgram() {
 
 }
 
-// ========================================
 // BACK TO MODE SELECTION
-// ========================================
 
 function backToModes() {
 
@@ -1148,19 +1076,15 @@ function backToModes() {
 
 }
 
-// ========================================
 // LOGOUT
-// ========================================
 
 function logout() {
 
     if (isRunning) return;
 
     student = {
-
         rollNumber: "",
         name: ""
-
     };
 
     currentMode = "practice";
@@ -1187,9 +1111,7 @@ function logout() {
 
 }
 
-// ========================================
 // EVENT LISTENERS
-// ========================================
 
 document.addEventListener("DOMContentLoaded", () => {
 
