@@ -5,6 +5,7 @@ const { spawn } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 const os = require("os");
+const crypto = require("crypto");
 
 const app = express();
 const server = http.createServer(app);
@@ -21,32 +22,72 @@ const wss = new WebSocket.Server({
     maxPayload: 128 * 1024
 });
 
-// ========================================
+// AUTHENTICATION
+
+function verifyToken(token) {
+
+    if (!IS_RENDER) {
+        return true;
+    }
+
+    if (!COMPILER_TOKEN || typeof token !== "string") {
+        return false;
+    }
+
+    const expected = Buffer.from(COMPILER_TOKEN);
+    const received = Buffer.from(token);
+
+    if (expected.length !== received.length) {
+        return false;
+    }
+
+    return crypto.timingSafeEqual(
+        expected,
+        received
+    );
+
+}
+
 // SERVE WEBSITE
-// ========================================
 
 app.get("/", (req, res) => {
-    res.sendFile(path.join(__dirname, "index.html"));
+
+    res.sendFile(
+        path.join(__dirname, "index.html")
+    );
+
 });
 
 app.get("/style.css", (req, res) => {
-    res.sendFile(path.join(__dirname, "style.css"));
+
+    res.sendFile(
+        path.join(__dirname, "style.css")
+    );
+
 });
 
 app.get("/script.js", (req, res) => {
-    res.sendFile(path.join(__dirname, "script.js"));
+
+    res.setHeader("Cache-Control", "no-cache");
+
+    res.sendFile(
+        path.join(__dirname, "script.js")
+    );
+
 });
 
+// HEALTH CHECK
+
 app.get("/health", (req, res) => {
+
     res.status(200).json({
         status: "online",
         service: "AMIH Compiler"
     });
+
 });
 
-// ========================================
 // WEBSOCKET CONNECTION
-// ========================================
 
 wss.on("connection", (ws) => {
 
@@ -58,7 +99,11 @@ wss.on("connection", (ws) => {
     let stopped = false;
     let acceptingInput = false;
 
+    let authenticated = !IS_RENDER;
+
     let outputSize = 0;
+
+    // SEND MESSAGE
 
     function send(type, data = {}) {
 
@@ -150,9 +195,7 @@ wss.on("connection", (ws) => {
 
     }
 
-    // ========================================
     // RUN JAVA PROGRAM
-    // ========================================
 
     function runJava() {
 
@@ -193,6 +236,7 @@ wss.on("connection", (ws) => {
             acceptingInput = true;
 
             send("started");
+
             send("input");
 
         });
@@ -231,9 +275,7 @@ wss.on("connection", (ws) => {
 
     }
 
-    // ========================================
     // COMPILE JAVA PROGRAM
-    // ========================================
 
     function compileJava(code) {
 
@@ -375,9 +417,7 @@ wss.on("connection", (ws) => {
 
     }
 
-    // ========================================
     // RECEIVE CLIENT MESSAGES
-    // ========================================
 
     ws.on("message", (data) => {
 
@@ -410,23 +450,51 @@ wss.on("connection", (ws) => {
 
         switch (message.type) {
 
+            // AUTHENTICATE USER
+
+            case "authenticate":
+
+                if (running) break;
+
+                authenticated = verifyToken(
+                    message.token
+                );
+
+                if (authenticated) {
+
+                    send("authenticated", {
+                        success: true
+                    });
+
+                } else {
+
+                    send("error", {
+                        code: "AUTH_FAILED",
+                        data: "Invalid compiler access key."
+                    });
+
+                }
+
+                break;
+
             // START PROGRAM
 
             case "start":
 
                 if (running) break;
 
-                // RENDER ACCESS KEY VERIFICATION
+                if (!authenticated) {
 
-                if (
-                    IS_RENDER &&
-                    (
-                        !COMPILER_TOKEN ||
-                        message.token !== COMPILER_TOKEN
-                    )
-                ) {
+                    authenticated = verifyToken(
+                        message.token
+                    );
+
+                }
+
+                if (!authenticated) {
 
                     send("error", {
+                        code: "AUTH_FAILED",
                         data: "Unauthorized access. Invalid compiler access key."
                     });
 
@@ -461,6 +529,7 @@ wss.on("connection", (ws) => {
             case "input":
 
                 if (
+                    authenticated &&
                     running &&
                     acceptingInput &&
                     javaProcess &&
@@ -480,6 +549,17 @@ wss.on("connection", (ws) => {
 
             case "stop":
 
+                if (!authenticated) {
+
+                    send("error", {
+                        code: "AUTH_FAILED",
+                        data: "Authentication required."
+                    });
+
+                    break;
+
+                }
+
                 if (running) {
 
                     stopProgram();
@@ -492,6 +572,8 @@ wss.on("connection", (ws) => {
 
                 break;
 
+            // UNKNOWN REQUEST
+
             default:
 
                 send("error", {
@@ -502,11 +584,11 @@ wss.on("connection", (ws) => {
 
     });
 
-    // ========================================
     // CONNECTION CLOSED
-    // ========================================
 
     ws.on("close", () => {
+
+        authenticated = false;
 
         if (javaProcess) {
 
@@ -520,9 +602,7 @@ wss.on("connection", (ws) => {
 
     });
 
-    // ========================================
     // CONNECTION ERROR
-    // ========================================
 
     ws.on("error", (error) => {
 
@@ -537,13 +617,21 @@ wss.on("connection", (ws) => {
 
 });
 
-// ========================================
 // START SERVER
-// ========================================
 
 const HOST = IS_RENDER
     ? "0.0.0.0"
     : "127.0.0.1";
+
+if (IS_RENDER && !COMPILER_TOKEN) {
+
+    console.error(
+        "COMPILER_TOKEN is missing in Render environment variables."
+    );
+
+    process.exit(1);
+
+}
 
 server.listen(PORT, HOST, () => {
 
