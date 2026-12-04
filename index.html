@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#159ce0">
+
+    <title>AMIH - Advanced Mechanism Integration Hub</title>
+
+    <link rel="stylesheet" href="style.css">
+    <script src="script.js" defer></script>
+</head>
+
+<body>
+
+    <header class="topbar">
+        <div class="brand">
+            <span class="brand-icon">&lt;/&gt;</span>
+            <span>Code Compiler</span>
+        </div>
+
+        <span class="topbar-label">V Semester IT</span>
+    </header>
+
+    <main class="container">
+
+        <!-- LOGIN PAGE -->
+
+        <section id="loginPage" class="panel login-panel">
+
+            <div class="hero-icon">&lt;/&gt;</div>
+
+            <h1>AMIH</h1>
+
+            <p class="subtitle">
+                Advanced Mechanism Integration Hub
+            </p>
+
+            <form id="loginForm">
+
+                <label for="rollNumber">Roll Number</label>
+
+                <input
+                    type="text"
+                    id="rollNumber"
+                    placeholder="Enter your roll number"
+                    autocomplete="off"
+                    required
+                >
+
+                <label for="studentName">Name</label>
+
+                <input
+                    type="text"
+                    id="studentName"
+                    placeholder="Enter your name"
+                    autocomplete="name"
+                    maxlength="80"
+                    required
+                >
+
+                <p id="loginError" class="error" role="alert"></p>
+
+                <button type="submit" class="primary-btn">
+                    Login
+                </button>
+
+            </form>
+
+        </section>
+
+        <!-- MODE SELECTION -->
+
+        <section id="modePage" class="panel hidden">
+
+            <h1>Choose Your Mode</h1>
+
+            <p id="welcomeMessage" class="subtitle"></p>
+
+            <div class="mode-grid">
+
+                <button
+                    id="practiceBtn"
+                    class="mode-card practice-card"
+                    type="button"
+                >
+
+                    <span class="mode-icon">💻</span>
+
+                    <span class="mode-title">
+                        Practice Mode
+                    </span>
+
+                    <span class="mode-description">
+                        Write and execute your code
+                    </span>
+
+                </button>
+
+                <button
+                    id="prankBtn"
+                    class="mode-card prank-card"
+                    type="button"
+                >
+
+                    <span class="mode-icon">⌨️</span>
+
+                    <span class="mode-title">
+                        Prank Mode
+                    </span>
+
+                    <span class="mode-description">
+                        Try the secret-code challenge
+                    </span>
+
+                </button>
+
+            </div>
+
+            <button
+                id="logoutBtn"
+                class="secondary-btn logout-btn"
+                type="button"
+            >
+                Logout
+            </button>
+
+        </section>
+
+        <!-- PRANK SETUP -->
+
+        <section id="prankSetupPage" class="panel hidden">
+
+            <h1>⌨️ Prank Mode Setup</h1>
+
+            <p class="subtitle">
+                Enter the code that you want to reveal while typing.
+            </p>
+
+            <label for="secretCode">Secret Code</label>
+
+            <textarea
+                id="secretCode"
+                rows="8"
+                placeholder="Enter your Java code here..."
+                spellcheck="false"
+            ></textarea>
+
+            <div class="button-row">
+
+                <button
+                    id="setupBackBtn"
+                    class="secondary-btn"
+                    type="button"
+                >
+                    Back
+                </button>
+
+                <button
+                    id="doneBtn"
+                    class="primary-btn"
+                    type="button"
+                >
+                    Done
+                </button>
+
+            </div>
+
+            <p class="hint">
+                Every printable keypress reveals the next character
+                from your secret code.
+            </p>
+
+        </section>
+
+        <!-- CODE EDITOR -->
+
+        <section id="editorPage" class="editor-panel hidden">
+
+            <div class="toolbar">
+
+                <div class="language-group">
+
+                    <label for="language">Language</label>
+
+                    <select id="language">
+
+                        <option value="java">Java</option>
+
+                        <option value="python" disabled>
+                            Python (Coming Soon)
+                        </option>
+
+                        <option value="c" disabled>
+                            C (Coming Soon)
+                        </option>
+
+                        <option value="cpp" disabled>
+                            C++ (Coming Soon)
+                        </option>
+
+                    </select>
+
+                </div>
+
+                <div class="toolbar-buttons">
+
+                    <button
+                        id="clearBtn"
+                        class="secondary-btn"
+                        type="button"
+                    >
+                        Clear Code
+                    </button>
+
+                    <button
+                        id="runBtn"
+                        class="run-btn"
+                        type="button"
+                    >
+                        ▶ Run
+                    </button>
+
+                    <button
+                        id="stopBtn"
+                        class="stop-btn"
+                        type="button"
+                        disabled
+                    >
+                        ■ Stop
+                    </button>
+
+                    <button
+                        id="editorBackBtn"
+                        class="secondary-btn"
+                        type="button"
+                    >
+                        Back
+                    </button>
+
+                </div>
+
+            </div>
+
+            <div class="file-tab">
+                <span class="file-dot"></span>
+                <span id="fileName">Main.java</span>
+            </div>
+
+            <div class="code-window">
+
+                <div id="lineNumbers" class="line-numbers">1</div>
+
+                <textarea
+                    id="codeEditor"
+                    spellcheck="false"
+                    autocapitalize="off"
+                    autocomplete="off"
+                    autocorrect="off"
+                    aria-label="Code editor"
+                    placeholder="Write your Java code here..."
+                    wrap="off"
+                ></textarea>
+
+            </div>
+
+            <!-- OUTPUT TERMINAL -->
+
+            <section class="output-section">
+
+                <div class="output-heading">
+
+                    <h2>Output Terminal</h2>
+
+                    <button
+                        id="clearOutputBtn"
+                        class="text-btn"
+                        type="button"
+                    >
+                        Clear Output
+                    </button>
+
+                </div>
+
+                <div
+                    id="terminal"
+                    class="terminal"
+                    role="region"
+                    aria-label="Program output terminal"
+                >
+
+                    <pre id="output" aria-live="polite">Output will appear here...</pre>
+
+                    <div
+                        id="terminalInputRow"
+                        class="terminal-input-row hidden"
+                    >
+
+                        <span class="terminal-prompt">&gt;</span>
+
+                        <input
+                            id="terminalInput"
+                            type="text"
+                            autocomplete="off"
+                            autocapitalize="off"
+                            spellcheck="false"
+                            aria-label="Program runtime input"
+                            placeholder="Type input and press Enter..."
+                        >
+
+                    </div>
+
+                    <div id="terminalStatus" class="terminal-status">
+                        Ready
+                    </div>
+
+                </div>
+
+                <p class="terminal-hint">
+                    When your program requests input, type directly
+                    into the terminal and press Enter.
+                </p>
+
+            </section>
+
+        </section>
+
+    </main>
+
+    <footer>
+        <p>AMIH · Advanced Mechanism Integration Hub</p>
+    </footer>
+
+</body>
+
+</html>

@@ -1,0 +1,1329 @@
+"use strict";
+
+// ========================================
+// AMIH - ADVANCED MECHANISM INTEGRATION HUB
+// WITHOUT FIREBASE
+// ========================================
+
+// CONFIGURATION
+
+const MIN_ROLL = 1;
+const MAX_ROLL = 58;
+const INDENT = "    ";
+
+const LOCAL_WS_URL =
+    `ws://${window.location.hostname || "127.0.0.1"}:3000/terminal`;
+
+const PRODUCTION_WS_URL =
+    "wss://YOUR-CLOUD-RUN-SERVICE/terminal";
+
+const $ = id => document.getElementById(id);
+
+// APPLICATION STATE
+
+let student = {
+    rollNumber: "",
+    name: ""
+};
+
+let currentMode = "practice";
+let secretCode = "";
+let secretIndex = 0;
+
+let isRunning = false;
+let socket = null;
+let stopRequested = false;
+
+let connectionTimer = null;
+let stopTimer = null;
+
+// ========================================
+// PAGE NAVIGATION
+// ========================================
+
+function show(pageId) {
+
+    const pages = [
+        "loginPage",
+        "modePage",
+        "prankSetupPage",
+        "editorPage"
+    ];
+
+    pages.forEach(id => {
+
+        $(id).classList.toggle(
+            "hidden",
+            id !== pageId
+        );
+
+    });
+
+}
+
+// ========================================
+// LOGIN
+// ========================================
+
+function login(event) {
+
+    event.preventDefault();
+
+    const rollNumber =
+        $("rollNumber").value.trim().toUpperCase();
+
+    const name =
+        $("studentName").value.trim();
+
+    const error = $("loginError");
+
+    error.textContent = "";
+
+    if (!name) {
+
+        error.textContent = "Please enter your name.";
+        return;
+
+    }
+
+    if (name.length > 80) {
+
+        error.textContent =
+            "Name must be 80 characters or fewer.";
+
+        return;
+
+    }
+
+    const match = rollNumber.match(
+        /^24102A05(\d{4})$/
+    );
+
+    if (!match) {
+
+        error.textContent =
+            "This website is only for V Semester IT Students.";
+
+        return;
+
+    }
+
+    const rollSuffix = Number(match[1]);
+
+    if (
+        rollSuffix < MIN_ROLL ||
+        rollSuffix > MAX_ROLL
+    ) {
+
+        error.textContent =
+            "This website is only for V Semester IT Students.";
+
+        return;
+
+    }
+
+    student.rollNumber = rollNumber;
+    student.name = name;
+
+    $("welcomeMessage").textContent =
+        `Welcome, ${student.name}! Choose your coding mode.`;
+
+    show("modePage");
+
+}
+
+// ========================================
+// MODE SELECTION
+// ========================================
+
+function openMode(mode) {
+
+    if (isRunning) return;
+
+    currentMode = mode;
+
+    secretCode = "";
+    secretIndex = 0;
+
+    $("codeEditor").value = "";
+    $("language").value = "java";
+
+    updateFileName();
+    updateLineNumbers();
+    clearTerminal();
+
+    if (mode === "practice") {
+
+        show("editorPage");
+        $("codeEditor").focus();
+
+    } else {
+
+        $("secretCode").value = "";
+
+        show("prankSetupPage");
+        $("secretCode").focus();
+
+    }
+
+}
+
+// ========================================
+// PRANK MODE SETUP
+// ========================================
+
+function finishPrankSetup() {
+
+    const enteredCode =
+        $("secretCode").value;
+
+    if (!enteredCode.trim()) {
+
+        alert("Please enter a secret code first.");
+        return;
+
+    }
+
+    secretCode = enteredCode;
+    secretIndex = 0;
+    currentMode = "prank";
+
+    $("codeEditor").value = "";
+
+    updateLineNumbers();
+    updateFileName();
+    clearTerminal();
+
+    show("editorPage");
+
+    $("codeEditor").focus();
+
+}
+
+// ========================================
+// EDITOR UTILITIES
+// ========================================
+
+const BRACKET_PAIRS = {
+
+    "{": "}",
+    "(": ")",
+    "[": "]",
+    '"': '"',
+    "'": "'"
+
+};
+
+function insertText(editor, text, start, end, cursor) {
+
+    editor.value =
+        editor.value.slice(0, start) +
+        text +
+        editor.value.slice(end);
+
+    editor.setSelectionRange(cursor, cursor);
+
+    updateLineNumbers();
+
+}
+
+function getCurrentLine(editor) {
+
+    const position = editor.selectionStart;
+
+    const before = editor.value.slice(0, position);
+
+    return before.slice(
+        before.lastIndexOf("\n") + 1
+    );
+
+}
+
+function getIndentation(line) {
+
+    return line.match(/^\s*/)[0];
+
+}
+
+// ========================================
+// PRACTICE MODE
+// ========================================
+
+function handlePracticeKey(event) {
+
+    const editor = $("codeEditor");
+
+    const code = editor.value;
+
+    const start = editor.selectionStart;
+    const end = editor.selectionEnd;
+
+    const selected = code.slice(start, end);
+
+    if (
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.isComposing
+    ) return;
+
+    // TAB
+
+    if (event.key === "Tab") {
+
+        event.preventDefault();
+
+        insertText(
+            editor,
+            INDENT,
+            start,
+            end,
+            start + INDENT.length
+        );
+
+        return;
+
+    }
+
+    // AUTOMATIC BRACKETS
+
+    if (BRACKET_PAIRS[event.key]) {
+
+        event.preventDefault();
+
+        const closing = BRACKET_PAIRS[event.key];
+
+        if (selected) {
+
+            insertText(
+                editor,
+                event.key + selected + closing,
+                start,
+                end,
+                start + 1 + selected.length
+            );
+
+            return;
+
+        }
+
+        if (
+            (event.key === '"' || event.key === "'") &&
+            code[start] === event.key
+        ) {
+
+            editor.setSelectionRange(
+                start + 1,
+                start + 1
+            );
+
+            return;
+
+        }
+
+        insertText(
+            editor,
+            event.key + closing,
+            start,
+            end,
+            start + 1
+        );
+
+        return;
+
+    }
+
+    // SKIP EXISTING CLOSING BRACKETS
+
+    if (
+        ["}", ")", "]"].includes(event.key) &&
+        code[start] === event.key &&
+        start === end
+    ) {
+
+        event.preventDefault();
+
+        editor.setSelectionRange(
+            start + 1,
+            start + 1
+        );
+
+        return;
+
+    }
+
+    // SMART BACKSPACE
+
+    if (event.key === "Backspace") {
+
+        if (start === end && start > 0) {
+
+            const previous = code[start - 1];
+            const next = code[start];
+
+            if (BRACKET_PAIRS[previous] === next) {
+
+                event.preventDefault();
+
+                editor.value =
+                    code.slice(0, start - 1) +
+                    code.slice(start + 1);
+
+                editor.setSelectionRange(
+                    start - 1,
+                    start - 1
+                );
+
+                updateLineNumbers();
+
+            }
+
+        }
+
+        return;
+
+    }
+
+    // SMART ENTER
+
+    if (event.key === "Enter") {
+
+        event.preventDefault();
+
+        const line = getCurrentLine(editor);
+
+        const indentation = getIndentation(line);
+
+        const previousChar = code[start - 1];
+        const nextChar = code[end];
+
+        if (
+            start === end &&
+            previousChar === "{" &&
+            nextChar === "}"
+        ) {
+
+            const innerIndent =
+                indentation + INDENT;
+
+            const insertion =
+                "\n" + innerIndent +
+                "\n" + indentation;
+
+            insertText(
+                editor,
+                insertion,
+                start,
+                end,
+                start + 1 + innerIndent.length
+            );
+
+            return;
+
+        }
+
+        let newIndent = indentation;
+
+        if (line.trimEnd().endsWith("{")) {
+
+            newIndent += INDENT;
+
+        }
+
+        if (
+            nextChar === "}" &&
+            newIndent.length >= INDENT.length
+        ) {
+
+            newIndent =
+                newIndent.slice(0, -INDENT.length);
+
+        }
+
+        insertText(
+            editor,
+            "\n" + newIndent,
+            start,
+            end,
+            start + 1 + newIndent.length
+        );
+
+    }
+
+}
+
+// ========================================
+// PRANK MODE
+// ========================================
+
+function handlePrankKey(event) {
+
+    if (currentMode !== "prank") return;
+
+    const editor = $("codeEditor");
+
+    if (event.ctrlKey || event.metaKey) {
+
+        const key = event.key.toLowerCase();
+
+        if (["v", "x", "z", "y"].includes(key)) {
+
+            event.preventDefault();
+
+        }
+
+        return;
+
+    }
+
+    if (event.altKey || event.isComposing) return;
+
+    if (
+        event.key === "Backspace" ||
+        event.key === "Delete"
+    ) {
+
+        event.preventDefault();
+        return;
+
+    }
+
+    if (
+        event.key.length !== 1 &&
+        event.key !== "Enter" &&
+        event.key !== "Tab"
+    ) return;
+
+    event.preventDefault();
+
+    if (secretIndex >= secretCode.length) return;
+
+    secretIndex++;
+
+    editor.value =
+        secretCode.slice(0, secretIndex);
+
+    editor.setSelectionRange(
+        editor.value.length,
+        editor.value.length
+    );
+
+    editor.scrollTop = editor.scrollHeight;
+
+    updateLineNumbers();
+
+}
+
+function preventPrankEditing(event) {
+
+    if (currentMode === "prank") {
+
+        event.preventDefault();
+
+    }
+
+}
+
+// ========================================
+// FILE NAME
+// ========================================
+
+function updateFileName() {
+
+    const language = $("language").value;
+
+    const fileNames = {
+
+        java: "Main.java",
+        python: "main.py",
+        c: "main.c",
+        cpp: "main.cpp"
+
+    };
+
+    $("fileName").textContent =
+        fileNames[language] || "main.txt";
+
+}
+
+// ========================================
+// LINE NUMBERS
+// ========================================
+
+function updateLineNumbers() {
+
+    const code = $("codeEditor").value;
+
+    const lineCount =
+        Math.max(1, code.split("\n").length);
+
+    $("lineNumbers").textContent =
+        Array.from(
+            { length: lineCount },
+            (_, index) => index + 1
+        ).join("\n");
+
+    $("lineNumbers").scrollTop =
+        $("codeEditor").scrollTop;
+
+}
+
+// ========================================
+// TERMINAL UTILITIES
+// ========================================
+
+function appendTerminal(text) {
+
+    const output = $("output");
+
+    if (
+        output.textContent ===
+        "Output will appear here..."
+    ) {
+
+        output.textContent = "";
+
+    }
+
+    output.textContent += text;
+
+    $("terminal").scrollTop =
+        $("terminal").scrollHeight;
+
+}
+
+function clearTerminal() {
+
+    $("output").textContent =
+        "Output will appear here...";
+
+    $("terminalStatus").textContent = "Ready";
+
+    $("terminalInput").value = "";
+
+    setTerminalInput(false);
+
+}
+
+function setTerminalInput(enabled) {
+
+    $("terminalInputRow").classList.toggle(
+        "hidden",
+        !enabled
+    );
+
+    $("terminalInput").disabled = !enabled;
+
+    if (enabled) {
+
+        $("terminalInput").focus();
+
+        $("terminal").scrollTop =
+            $("terminal").scrollHeight;
+
+    }
+
+}
+
+// ========================================
+// CLEAR CODE
+// ========================================
+
+function clearEditor() {
+
+    if (isRunning) return;
+
+    $("codeEditor").value = "";
+
+    if (currentMode === "prank") {
+
+        secretIndex = 0;
+
+    }
+
+    updateLineNumbers();
+    clearTerminal();
+
+    $("codeEditor").focus();
+
+}
+
+// ========================================
+// WEBSOCKET URL
+// ========================================
+
+function getWebSocketURL() {
+
+    const localHosts = [
+
+        "localhost",
+        "127.0.0.1",
+        ""
+
+    ];
+
+    return localHosts.includes(window.location.hostname)
+        ? LOCAL_WS_URL
+        : PRODUCTION_WS_URL;
+
+}
+
+// ========================================
+// RUN AND STOP BUTTONS
+// ========================================
+
+function resetRunButtons() {
+
+    isRunning = false;
+
+    $("runBtn").disabled = false;
+    $("runBtn").textContent = "▶ Run";
+
+    $("stopBtn").disabled = true;
+
+    $("clearBtn").disabled = false;
+    $("editorBackBtn").disabled = false;
+
+    $("codeEditor").readOnly = false;
+
+    setTerminalInput(false);
+
+}
+
+// ========================================
+// FINISH EXECUTION
+// ========================================
+
+function finishExecution(status) {
+
+    clearTimeout(connectionTimer);
+    clearTimeout(stopTimer);
+
+    connectionTimer = null;
+    stopTimer = null;
+
+    const currentSocket = socket;
+
+    socket = null;
+
+    resetRunButtons();
+
+    $("terminalStatus").textContent = status;
+
+    if (
+        currentSocket &&
+        (
+            currentSocket.readyState === WebSocket.OPEN ||
+            currentSocket.readyState === WebSocket.CONNECTING
+        )
+    ) {
+
+        currentSocket.close();
+
+    }
+
+}
+
+// ========================================
+// WEBSOCKET CONNECTION
+// ========================================
+
+function connectTerminal(code) {
+
+    $("output").textContent = "";
+
+    $("terminalStatus").textContent =
+        "Connecting to AMIH server...";
+
+    setTerminalInput(false);
+
+    const wsUrl = getWebSocketURL();
+
+    if (wsUrl.includes("YOUR-CLOUD-RUN-SERVICE")) {
+
+        appendTerminal(
+            "Please configure PRODUCTION_WS_URL in script.js."
+        );
+
+        finishExecution("Backend URL not configured.");
+
+        return;
+
+    }
+
+    let ws;
+
+    try {
+
+        ws = new WebSocket(wsUrl);
+
+        socket = ws;
+
+    } catch (error) {
+
+        appendTerminal(
+            "Connection error: " + error.message
+        );
+
+        finishExecution("Connection failed.");
+
+        return;
+
+    }
+
+    // CONNECTION TIMEOUT
+
+    connectionTimer = setTimeout(() => {
+
+        if (socket !== ws) return;
+
+        if (ws.readyState === WebSocket.CONNECTING) {
+
+            appendTerminal(
+                "\nConnection timed out. Check your backend server."
+            );
+
+            finishExecution("Connection timed out.");
+
+        }
+
+    }, 10000);
+
+    // CONNECTION OPEN
+
+    ws.addEventListener("open", () => {
+
+        if (socket !== ws) return;
+
+        clearTimeout(connectionTimer);
+
+        if (stopRequested) {
+
+            finishExecution("Connection cancelled.");
+            return;
+
+        }
+
+        ws.send(JSON.stringify({
+
+            type: "start",
+            code: code
+
+        }));
+
+        $("terminalStatus").textContent =
+            "Compiling Java program...";
+
+    });
+
+    // SERVER MESSAGES
+
+    ws.addEventListener("message", event => {
+
+        if (socket !== ws) return;
+
+        let message;
+
+        try {
+
+            message = JSON.parse(event.data);
+
+        } catch {
+
+            appendTerminal(String(event.data));
+            return;
+
+        }
+
+        if (!message || typeof message !== "object") {
+
+            return;
+
+        }
+
+        switch (message.type) {
+
+            case "output":
+
+                appendTerminal(message.data ?? "");
+
+                break;
+
+            case "input":
+
+                if (stopRequested) break;
+
+                setTerminalInput(true);
+
+                $("terminalStatus").textContent =
+                    "Program is waiting for input...";
+
+                break;
+
+            case "started":
+
+                if (stopRequested) break;
+
+                $("terminalStatus").textContent =
+                    "Program is running.";
+
+                break;
+
+            case "error":
+
+                appendTerminal(
+                    "\n" +
+                    (message.data || "Unknown server error") +
+                    "\n"
+                );
+
+                setTerminalInput(false);
+
+                break;
+
+            case "finished":
+
+                finishExecution(
+                    `Program finished (exit code: ${message.exitCode ?? "unknown"}).`
+                );
+
+                break;
+
+            case "stopped":
+
+                finishExecution("Program stopped.");
+
+                break;
+
+        }
+
+    });
+
+    // CONNECTION ERROR
+
+    ws.addEventListener("error", () => {
+
+        if (socket !== ws) return;
+
+        appendTerminal(
+            "\nCannot connect to AMIH server.\n" +
+            "Make sure server.js is running on port 3000."
+        );
+
+        finishExecution("Connection failed.");
+
+    });
+
+    // CONNECTION CLOSED
+
+    ws.addEventListener("close", () => {
+
+        if (socket !== ws) return;
+
+        finishExecution("Connection closed.");
+
+    });
+
+}
+
+// ========================================
+// RUNTIME INPUT
+// ========================================
+
+function sendTerminalInput() {
+
+    if (
+        !socket ||
+        socket.readyState !== WebSocket.OPEN ||
+        !isRunning ||
+        stopRequested
+    ) return;
+
+    const input = $("terminalInput").value;
+
+    socket.send(JSON.stringify({
+
+        type: "input",
+        data: input + "\n"
+
+    }));
+
+    appendTerminal(input + "\n");
+
+    $("terminalInput").value = "";
+
+    $("terminalInput").focus();
+
+    $("terminalStatus").textContent =
+        "Input sent. Waiting for program...";
+
+}
+
+// ========================================
+// RUN CODE
+// ========================================
+
+function runCode() {
+
+    if (isRunning) return;
+
+    const code = $("codeEditor").value;
+
+    const language = $("language").value;
+
+    if (!code.trim()) {
+
+        $("output").textContent =
+            "Please enter some code first.";
+
+        return;
+
+    }
+
+    if (
+        currentMode === "prank" &&
+        secretIndex < secretCode.length
+    ) {
+
+        alert(
+            "Please reveal the complete secret code before running."
+        );
+
+        return;
+
+    }
+
+    if (language !== "java") {
+
+        $("output").textContent =
+            "Please select Java.";
+
+        return;
+
+    }
+
+    isRunning = true;
+    stopRequested = false;
+
+    $("runBtn").disabled = true;
+    $("runBtn").textContent = "Running...";
+
+    $("stopBtn").disabled = false;
+
+    $("clearBtn").disabled = true;
+    $("editorBackBtn").disabled = true;
+
+    $("codeEditor").readOnly = true;
+
+    connectTerminal(code);
+
+}
+
+// ========================================
+// STOP PROGRAM
+// ========================================
+
+function stopProgram() {
+
+    if (!socket || !isRunning) return;
+
+    stopRequested = true;
+
+    $("stopBtn").disabled = true;
+
+    setTerminalInput(false);
+
+    $("terminalStatus").textContent =
+        "Stopping program...";
+
+    if (socket.readyState === WebSocket.OPEN) {
+
+        socket.send(JSON.stringify({
+
+            type: "stop"
+
+        }));
+
+        stopTimer = setTimeout(() => {
+
+            if (isRunning && stopRequested) {
+
+                finishExecution(
+                    "Disconnected. Server stop not confirmed."
+                );
+
+            }
+
+        }, 3000);
+
+    } else {
+
+        finishExecution("Connection cancelled.");
+
+    }
+
+}
+
+// ========================================
+// BACK TO MODE SELECTION
+// ========================================
+
+function backToModes() {
+
+    if (isRunning) return;
+
+    currentMode = "practice";
+
+    secretCode = "";
+    secretIndex = 0;
+
+    $("codeEditor").value = "";
+    $("secretCode").value = "";
+
+    resetRunButtons();
+
+    updateLineNumbers();
+    clearTerminal();
+
+    show("modePage");
+
+}
+
+// ========================================
+// LOGOUT
+// ========================================
+
+function logout() {
+
+    if (isRunning) return;
+
+    student = {
+
+        rollNumber: "",
+        name: ""
+
+    };
+
+    currentMode = "practice";
+
+    secretCode = "";
+    secretIndex = 0;
+
+    $("loginForm").reset();
+
+    $("loginError").textContent = "";
+    $("welcomeMessage").textContent = "";
+
+    $("secretCode").value = "";
+    $("codeEditor").value = "";
+    $("language").value = "java";
+
+    resetRunButtons();
+
+    updateLineNumbers();
+    updateFileName();
+    clearTerminal();
+
+    show("loginPage");
+
+}
+
+// ========================================
+// EVENT LISTENERS
+// ========================================
+
+document.addEventListener("DOMContentLoaded", () => {
+
+    // LOGIN
+
+    $("loginForm").addEventListener(
+        "submit",
+        login
+    );
+
+    // MODE SELECTION
+
+    $("practiceBtn").addEventListener(
+        "click",
+        () => openMode("practice")
+    );
+
+    $("prankBtn").addEventListener(
+        "click",
+        () => openMode("prank")
+    );
+
+    // PRANK SETUP
+
+    $("doneBtn").addEventListener(
+        "click",
+        finishPrankSetup
+    );
+
+    $("setupBackBtn").addEventListener(
+        "click",
+        backToModes
+    );
+
+    // NAVIGATION
+
+    $("editorBackBtn").addEventListener(
+        "click",
+        backToModes
+    );
+
+    $("logoutBtn").addEventListener(
+        "click",
+        logout
+    );
+
+    // RUN AND STOP
+
+    $("runBtn").addEventListener(
+        "click",
+        runCode
+    );
+
+    $("stopBtn").addEventListener(
+        "click",
+        stopProgram
+    );
+
+    // CLEAR CODE
+
+    $("clearBtn").addEventListener(
+        "click",
+        clearEditor
+    );
+
+    // CLEAR OUTPUT
+
+    $("clearOutputBtn").addEventListener(
+        "click",
+        () => {
+
+            if (!isRunning) {
+
+                clearTerminal();
+
+            }
+
+        }
+    );
+
+    // RUNTIME INPUT
+
+    $("terminalInput").addEventListener(
+        "keydown",
+        event => {
+
+            if (event.key === "Enter") {
+
+                event.preventDefault();
+
+                sendTerminalInput();
+
+            }
+
+        }
+    );
+
+    // TERMINAL FOCUS
+
+    $("terminal").addEventListener(
+        "click",
+        () => {
+
+            if (
+                isRunning &&
+                !$("terminalInputRow")
+                    .classList.contains("hidden")
+            ) {
+
+                $("terminalInput").focus();
+
+            }
+
+        }
+    );
+
+    // LANGUAGE SELECTION
+
+    $("language").addEventListener(
+        "change",
+        updateFileName
+    );
+
+    // LINE NUMBERS
+
+    $("codeEditor").addEventListener(
+        "input",
+        () => {
+
+            if (currentMode === "prank") {
+
+                $("codeEditor").value =
+                    secretCode.slice(0, secretIndex);
+
+            }
+
+            updateLineNumbers();
+
+        }
+    );
+
+    // KEYBOARD HANDLING
+
+    $("codeEditor").addEventListener(
+        "keydown",
+        event => {
+
+            if (isRunning) return;
+
+            if (currentMode === "practice") {
+
+                handlePracticeKey(event);
+
+            } else if (currentMode === "prank") {
+
+                handlePrankKey(event);
+
+            }
+
+        }
+    );
+
+    // PREVENT UNWANTED PRANK MODE EDITING
+
+    ["beforeinput", "paste", "cut", "drop"].forEach(
+        eventName => {
+
+            $("codeEditor").addEventListener(
+                eventName,
+                preventPrankEditing
+            );
+
+        }
+    );
+
+    // SYNCHRONIZE SCROLLING
+
+    $("codeEditor").addEventListener(
+        "scroll",
+        () => {
+
+            $("lineNumbers").scrollTop =
+                $("codeEditor").scrollTop;
+
+        }
+    );
+
+    // INITIAL SETUP
+
+    updateLineNumbers();
+    updateFileName();
+    clearTerminal();
+
+    show("loginPage");
+
+});
