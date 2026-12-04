@@ -12,6 +12,7 @@
   "license": "ISC",
   "type": "commonjs",
   "dependencies": {
+    "e2b": "^2.67.1",
     "express": "^5.3.0",
     "ws": "^8.23.1"
   }
