@@ -15,6 +15,8 @@ const LOCAL_WS_URL =
 const PRODUCTION_WS_URL =
     "wss://compiler-jra9.onrender.com/terminal";
 
+const TOKEN_STORAGE_KEY = "amihCompilerToken";
+
 const $ = id => document.getElementById(id);
 
 // APPLICATION STATE
@@ -35,6 +37,41 @@ let stopRequested = false;
 let connectionTimer = null;
 let stopTimer = null;
 
+// COMPILER ACCESS KEY
+
+function getCompilerToken() {
+
+    let token = sessionStorage.getItem(
+        TOKEN_STORAGE_KEY
+    );
+
+    if (token && token.trim()) {
+        return token;
+    }
+
+    token = prompt("Enter compiler access key:");
+
+    if (token === null || !token.trim()) {
+        return null;
+    }
+
+    sessionStorage.setItem(
+        TOKEN_STORAGE_KEY,
+        token
+    );
+
+    return token;
+
+}
+
+function clearCompilerToken() {
+
+    sessionStorage.removeItem(
+        TOKEN_STORAGE_KEY
+    );
+
+}
+
 // PAGE NAVIGATION
 
 function show(pageId) {
@@ -47,10 +84,12 @@ function show(pageId) {
     ];
 
     pages.forEach(id => {
+
         $(id).classList.toggle(
             "hidden",
             id !== pageId
         );
+
     });
 
 }
@@ -72,14 +111,21 @@ function login(event) {
     error.textContent = "";
 
     if (!name) {
-        error.textContent = "Please enter your name.";
+
+        error.textContent =
+            "Please enter your name.";
+
         return;
+
     }
 
     if (name.length > 80) {
+
         error.textContent =
             "Name must be 80 characters or fewer.";
+
         return;
+
     }
 
     const match = rollNumber.match(
@@ -87,9 +133,12 @@ function login(event) {
     );
 
     if (!match) {
+
         error.textContent =
             "This website is only for V Semester IT Students.";
+
         return;
+
     }
 
     const rollSuffix = Number(match[1]);
@@ -98,9 +147,12 @@ function login(event) {
         rollSuffix < MIN_ROLL ||
         rollSuffix > MAX_ROLL
     ) {
+
         error.textContent =
             "This website is only for V Semester IT Students.";
+
         return;
+
     }
 
     student.rollNumber = rollNumber;
@@ -155,8 +207,10 @@ function finishPrankSetup() {
         $("secretCode").value;
 
     if (!enteredCode.trim()) {
+
         alert("Please enter a secret code first.");
         return;
+
     }
 
     secretCode = enteredCode;
@@ -170,6 +224,7 @@ function finishPrankSetup() {
     clearTerminal();
 
     show("editorPage");
+
     $("codeEditor").focus();
 
 }
@@ -704,20 +759,15 @@ function connectTerminal(code) {
 
     }
 
-    // COMPILER ACCESS KEY
+    // COMPILER ACCESS KEY - ASK ONLY ONCE
 
     let compilerToken = "";
 
     if (isOnline) {
 
-        compilerToken = prompt(
-            "Enter compiler access key:"
-        );
+        compilerToken = getCompilerToken();
 
-        if (
-            compilerToken === null ||
-            !compilerToken.trim()
-        ) {
+        if (!compilerToken) {
 
             appendTerminal(
                 "Compiler access key is required."
@@ -858,11 +908,31 @@ function connectTerminal(code) {
 
             case "error":
 
-                appendTerminal(
-                    "\n" +
-                    (message.data || "Unknown server error") +
-                    "\n"
+                const errorMessage = String(
+                    message.data || "Unknown server error"
                 );
+
+                appendTerminal(
+                    "\n" + errorMessage + "\n"
+                );
+
+                // REMOVE INVALID SAVED ACCESS KEY
+
+                if (
+                    isOnline &&
+                    /unauthorized|authentication|access key|invalid token|access denied/i
+                        .test(errorMessage)
+                ) {
+
+                    clearCompilerToken();
+
+                    finishExecution(
+                        "Invalid access key. Click Run to try again."
+                    );
+
+                    return;
+
+                }
 
                 setTerminalInput(false);
 
@@ -1081,6 +1151,10 @@ function backToModes() {
 function logout() {
 
     if (isRunning) return;
+
+    // CLEAR SAVED ACCESS KEY
+
+    clearCompilerToken();
 
     student = {
         rollNumber: "",
