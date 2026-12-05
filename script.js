@@ -86,7 +86,7 @@ function login(event) {
 
     if (!match) {
         error.textContent =
-            "This website is only for V Semester IT Students.";
+            "This website is only for VI Semester IT Students.";
         return;
     }
 
