@@ -3,8 +3,6 @@
 // AMIH - ADVANCED MECHANISM INTEGRATION HUB
 // PASSWORD-FREE FRONTEND WITH FIREBASE ACTIVITY TRACKING
 
-// CONFIGURATION
-
 const MIN_ROLL = 1;
 const MAX_ROLL = 58;
 const INDENT = "    ";
@@ -55,16 +53,12 @@ function getActivityURL() {
         ["localhost", "127.0.0.1", ""]
             .includes(hostname)
     ) {
-
         return LOCAL_ACTIVITY_URL;
-
     }
 
     return PRODUCTION_ACTIVITY_URL;
 
 }
-
-// GENERATE UNIQUE SESSION ID
 
 function generateSessionId() {
 
@@ -72,9 +66,7 @@ function generateSessionId() {
         window.crypto &&
         typeof window.crypto.randomUUID === "function"
     ) {
-
         return window.crypto.randomUUID();
-
     }
 
     return (
@@ -87,8 +79,6 @@ function generateSessionId() {
 
 }
 
-// RECORD STUDENT ACTIVITY
-
 async function recordActivity(activity, additionalData = {}) {
 
     if (
@@ -96,23 +86,15 @@ async function recordActivity(activity, additionalData = {}) {
         !student.name ||
         !sessionId
     ) {
-
         return;
-
     }
 
     const activityData = {
-
         rollNumber: student.rollNumber,
-
         name: student.name,
-
         sessionId: sessionId,
-
         activity: activity,
-
         ...additionalData
-
     };
 
     try {
@@ -127,7 +109,6 @@ async function recordActivity(activity, additionalData = {}) {
                 },
 
                 body: JSON.stringify(activityData)
-
             }
         );
 
@@ -148,36 +129,6 @@ async function recordActivity(activity, additionalData = {}) {
         );
 
     }
-
-}
-
-// ========================================
-// ACTIVITY TRACKING NOTICE
-// ========================================
-
-function addActivityNotice() {
-
-    const form = $("loginForm");
-
-    if ($("activityNotice")) return;
-
-    const notice = document.createElement("p");
-
-    notice.id = "activityNotice";
-
-    notice.className = "hint";
-
-    notice.textContent =
-        "Activity notice: Your name, roll number, login and logout times, " +
-        "mode selections and Java code submitted using Run are recorded " +
-        "for AMIH administration. Do not include passwords, API keys " +
-        "or other sensitive information in your code.";
-
-    notice.style.marginTop = "16px";
-
-    notice.style.textAlign = "left";
-
-    form.appendChild(notice);
 
 }
 
@@ -271,11 +222,7 @@ function login(event) {
     student.rollNumber = rollNumber;
     student.name = name;
 
-    // CREATE NEW LOGIN SESSION
-
     sessionId = generateSessionId();
-
-    // RECORD LOGIN
 
     void recordActivity("login");
 
@@ -308,8 +255,6 @@ function openMode(mode) {
 
     if (mode === "practice") {
 
-        // RECORD PRACTICE SELECTION
-
         void recordActivity("practice");
 
         show("editorPage");
@@ -317,8 +262,6 @@ function openMode(mode) {
         $("codeEditor").focus();
 
     } else {
-
-        // RECORD AUTOTYPE SELECTION
 
         void recordActivity("autotype");
 
@@ -370,13 +313,11 @@ function finishPrankSetup() {
 // ========================================
 
 const BRACKET_PAIRS = {
-
     "{": "}",
     "(": ")",
     "[": "]",
     '"': '"',
     "'": "'"
-
 };
 
 function insertText(editor, text, start, end, cursor) {
@@ -706,12 +647,10 @@ function updateFileName() {
     const language = $("language").value;
 
     const fileNames = {
-
         java: "Main.java",
         python: "main.py",
         c: "main.c",
         cpp: "main.cpp"
-
     };
 
     $("fileName").textContent =
@@ -851,13 +790,11 @@ function resetRunButtons() {
     isRunning = false;
 
     $("runBtn").disabled = false;
-
     $("runBtn").textContent = "▶ Run";
 
     $("stopBtn").disabled = true;
 
     $("clearBtn").disabled = false;
-
     $("editorBackBtn").disabled = false;
 
     $("codeEditor").readOnly = false;
@@ -990,11 +927,8 @@ function connectTerminal(code) {
         }
 
         ws.send(JSON.stringify({
-
             type: "start",
-
             code: code
-
         }));
 
         $("terminalStatus").textContent =
@@ -1145,11 +1079,8 @@ function sendTerminalInput() {
     const input = $("terminalInput").value;
 
     socket.send(JSON.stringify({
-
         type: "input",
-
         data: input + "\n"
-
     }));
 
     appendTerminal(input + "\n");
@@ -1218,7 +1149,7 @@ function runCode() {
 
     }
 
-    // RECORD RUN ACTIVITY AND JAVA SOURCE CODE
+    // RECORD RUN ACTIVITY
 
     void recordActivity("run", {
 
@@ -1237,13 +1168,11 @@ function runCode() {
     stopRequested = false;
 
     $("runBtn").disabled = true;
-
     $("runBtn").textContent = "Running...";
 
     $("stopBtn").disabled = false;
 
     $("clearBtn").disabled = true;
-
     $("editorBackBtn").disabled = true;
 
     $("codeEditor").readOnly = true;
@@ -1272,9 +1201,7 @@ function stopProgram() {
     if (socket.readyState === WebSocket.OPEN) {
 
         socket.send(JSON.stringify({
-
             type: "stop"
-
         }));
 
         stopTimer = setTimeout(() => {
@@ -1313,7 +1240,6 @@ function backToModes() {
     secretIndex = 0;
 
     $("codeEditor").value = "";
-
     $("secretCode").value = "";
 
     resetRunButtons();
@@ -1334,16 +1260,11 @@ function logout() {
 
     if (isRunning) return;
 
-    // RECORD LOGOUT BEFORE CLEARING STUDENT DATA
-
     void recordActivity("logout");
 
     student = {
-
         rollNumber: "",
-
         name: ""
-
     };
 
     sessionId = "";
@@ -1356,21 +1277,16 @@ function logout() {
     $("loginForm").reset();
 
     $("loginError").textContent = "";
-
     $("welcomeMessage").textContent = "";
 
     $("secretCode").value = "";
-
     $("codeEditor").value = "";
-
     $("language").value = "java";
 
     resetRunButtons();
 
     updateLineNumbers();
-
     updateFileName();
-
     clearTerminal();
 
     show("loginPage");
@@ -1382,10 +1298,6 @@ function logout() {
 // ========================================
 
 document.addEventListener("DOMContentLoaded", () => {
-
-    // ACTIVITY NOTICE
-
-    addActivityNotice();
 
     // LOGIN
 
