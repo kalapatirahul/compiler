@@ -1,7 +1,6 @@
 "use strict";
 
 // AMIH - ADVANCED MECHANISM INTEGRATION HUB
-// PASSWORD-FREE FRONTEND WITH FIREBASE ACTIVITY TRACKING
 
 const MIN_ROLL = 1;
 const MAX_ROLL = 58;
@@ -40,6 +39,14 @@ let stopRequested = false;
 
 let connectionTimer = null;
 let stopTimer = null;
+
+// SNIPPETS STATE
+
+let snippets = [];
+let editingSnippet = null;
+let snippetSelection = [0, 0];
+
+let formatting = false;
 
 // ========================================
 // FIREBASE ACTIVITY TRACKING
@@ -133,6 +140,31 @@ async function recordActivity(activity, additionalData = {}) {
 }
 
 // ========================================
+// EDITOR STATUS
+// ========================================
+
+function setEditorStatus(message = "", type = "info") {
+
+    const status = $("editorStatus");
+
+    status.textContent = message;
+    status.className = "editor-status " + type;
+
+}
+
+function updateEditorTools() {
+
+    const disabled =
+        isRunning ||
+        formatting ||
+        currentMode !== "practice";
+
+    $("beautifyBtn").disabled = disabled;
+    $("snippetsBtn").disabled = disabled;
+
+}
+
+// ========================================
 // PAGE NAVIGATION
 // ========================================
 
@@ -153,6 +185,9 @@ function show(pageId) {
         );
 
     });
+
+    setEditorStatus();
+    updateEditorTools();
 
 }
 
@@ -224,6 +259,8 @@ function login(event) {
 
     sessionId = generateSessionId();
 
+    loadSnippets();
+
     void recordActivity("login");
 
     $("welcomeMessage").textContent =
@@ -294,6 +331,7 @@ function finishPrankSetup() {
 
     secretCode = enteredCode;
     secretIndex = 0;
+
     currentMode = "prank";
 
     $("codeEditor").value = "";
@@ -356,6 +394,769 @@ function getIndentation(line) {
 }
 
 // ========================================
+// PERSONAL SNIPPETS STORAGE
+// ========================================
+
+function snippetStorageKey() {
+
+    return "amih.snippets.v1." +
+        student.rollNumber;
+
+}
+
+function loadSnippets() {
+
+    snippets = [];
+
+    try {
+
+        const saved = JSON.parse(
+            localStorage.getItem(
+                snippetStorageKey()
+            ) || "[]"
+        );
+
+        if (Array.isArray(saved)) {
+
+            snippets = saved.filter(s =>
+
+                s &&
+                typeof s.id === "string" &&
+                typeof s.name === "string" &&
+                typeof s.shortcut === "string" &&
+                typeof s.code === "string"
+
+            );
+
+        }
+
+        return true;
+
+    } catch {
+
+        setEditorStatus(
+            "Snippet storage is unavailable.",
+            "error"
+        );
+
+        return false;
+
+    }
+
+}
+
+function persistSnippets(next) {
+
+    try {
+
+        localStorage.setItem(
+            snippetStorageKey(),
+            JSON.stringify(next)
+        );
+
+        snippets = next;
+
+        return true;
+
+    } catch {
+
+        $("snippetError").textContent =
+            "Unable to save snippets in this browser.";
+
+        setEditorStatus(
+            "Unable to save snippets in this browser.",
+            "error"
+        );
+
+        return false;
+
+    }
+
+}
+
+// ========================================
+// OPEN SNIPPETS POPUP
+// ========================================
+
+function openSnippets() {
+
+    if (
+        !student.rollNumber ||
+        isRunning ||
+        formatting ||
+        currentMode !== "practice"
+    ) {
+        return;
+    }
+
+    const editor = $("codeEditor");
+
+    snippetSelection = [
+        editor.selectionStart,
+        editor.selectionEnd
+    ];
+
+    if (!loadSnippets()) return;
+
+    closeSnippetForm();
+
+    $("snippetSearch").value = "";
+
+    renderSnippets();
+
+    $("snippetsModal").showModal();
+
+}
+
+// ========================================
+// CLOSE SNIPPETS POPUP
+// ========================================
+
+function closeSnippets() {
+
+    if ($("snippetsModal").open) {
+
+        $("snippetsModal").close();
+
+    }
+
+}
+
+// ========================================
+// ADD / EDIT SNIPPET
+// ========================================
+
+function openSnippetForm(snippet = null) {
+
+    $("snippetForm").reset();
+
+    $("snippetError").textContent = "";
+
+    editingSnippet =
+        snippet ? snippet.id : null;
+
+    $("snippetFormTitle").textContent =
+        snippet
+            ? "Edit Snippet"
+            : "Create New Snippet";
+
+    if (snippet) {
+
+        $("snippetName").value =
+            snippet.name;
+
+        $("snippetShortcut").value =
+            snippet.shortcut;
+
+        $("snippetCode").value =
+            snippet.code;
+
+    }
+
+    $("snippetLanguage").value = "java";
+
+    $("snippetForm").classList.remove(
+        "hidden"
+    );
+
+    $("snippetName").focus();
+
+}
+
+// ========================================
+// CANCEL SNIPPET FORM
+// ========================================
+
+function closeSnippetForm() {
+
+    editingSnippet = null;
+
+    $("snippetForm").reset();
+
+    $("snippetError").textContent = "";
+
+    $("snippetForm").classList.add(
+        "hidden"
+    );
+
+}
+
+// ========================================
+// SAVE SNIPPET
+// ========================================
+
+function saveSnippet(event) {
+
+    event.preventDefault();
+
+    if (
+        !student.rollNumber ||
+        currentMode !== "practice" ||
+        isRunning
+    ) {
+        return;
+    }
+
+    const name =
+        $("snippetName").value.trim();
+
+    const shortcut =
+        $("snippetShortcut").value.trim();
+
+    const code =
+        $("snippetCode").value;
+
+    const error = $("snippetError");
+
+    error.textContent = "";
+
+    if (!name || name.length > 60) {
+
+        error.textContent =
+            "Enter a valid snippet name.";
+
+        return;
+
+    }
+
+    if (
+        !/^[A-Za-z_$][A-Za-z0-9_$]{0,29}$/
+            .test(shortcut)
+    ) {
+
+        error.textContent =
+            "Enter a valid shortcut.";
+
+        return;
+
+    }
+
+    if (!code.trim() || code.length > 20000) {
+
+        error.textContent =
+            "Enter valid Java code.";
+
+        return;
+
+    }
+
+    const duplicate = snippets.some(s =>
+
+        s.shortcut === shortcut &&
+        s.id !== editingSnippet
+
+    );
+
+    if (duplicate) {
+
+        error.textContent =
+            "This shortcut already exists.";
+
+        return;
+
+    }
+
+    const item = {
+
+        id: editingSnippet ||
+            generateSessionId(),
+
+        name: name,
+
+        shortcut: shortcut,
+
+        code: code,
+
+        language: "java"
+
+    };
+
+    const next = editingSnippet
+
+        ? snippets.map(s =>
+            s.id === editingSnippet
+                ? item
+                : s
+        )
+
+        : [...snippets, item];
+
+    if (!persistSnippets(next)) return;
+
+    closeSnippetForm();
+
+    $("snippetSearch").value = "";
+
+    renderSnippets();
+
+}
+
+// ========================================
+// CREATE SNIPPET ELEMENT
+// ========================================
+
+function makeSnippetElement(tag, className, content) {
+
+    const element =
+        document.createElement(tag);
+
+    element.className = className;
+
+    element.textContent = content;
+
+    return element;
+
+}
+
+// ========================================
+// DISPLAY SAVED SNIPPETS
+// ========================================
+
+function renderSnippets() {
+
+    const query =
+        $("snippetSearch")
+            .value.trim().toLowerCase();
+
+    const list = $("snippetsList");
+
+    list.replaceChildren();
+
+    $("snippetCount").textContent =
+        snippets.length +
+        (
+            snippets.length === 1
+                ? " snippet saved"
+                : " snippets saved"
+        );
+
+    const filtered = snippets.filter(s =>
+
+        (
+            s.name + " " +
+            s.shortcut + " " +
+            s.code
+        ).toLowerCase().includes(query)
+
+    );
+
+    $("snippetsEmpty").classList.toggle(
+        "hidden",
+        filtered.length > 0
+    );
+
+    $("snippetsEmpty")
+        .querySelector("h3").textContent =
+
+        query
+            ? "No matching snippets"
+            : "No snippets saved yet";
+
+    $("snippetsEmpty")
+        .querySelector("p").textContent =
+
+        query
+            ? "Try another search."
+            : "Click Add Snippet to create your first reusable Java code snippet.";
+
+    filtered.forEach(snippet => {
+
+        const card = makeSnippetElement(
+            "div",
+            "snippet-card",
+            ""
+        );
+
+        const title = makeSnippetElement(
+            "h3",
+            "snippet-title",
+            snippet.name
+        );
+
+        const meta = makeSnippetElement(
+            "div",
+            "snippet-meta",
+            ""
+        );
+
+        const shortcut = makeSnippetElement(
+            "span",
+            "shortcut-badge",
+            snippet.shortcut + " + Tab"
+        );
+
+        const language = makeSnippetElement(
+            "span",
+            "language-badge",
+            "Java"
+        );
+
+        meta.append(
+            shortcut,
+            language
+        );
+
+        const preview = makeSnippetElement(
+            "pre",
+            "snippet-preview",
+            snippet.code
+        );
+
+        const actions = makeSnippetElement(
+            "div",
+            "snippet-card-actions",
+            ""
+        );
+
+        const insertBtn = makeSnippetElement(
+            "button",
+            "insert-snippet-btn",
+            "Insert Code"
+        );
+
+        const editBtn = makeSnippetElement(
+            "button",
+            "edit-snippet-btn",
+            "Edit"
+        );
+
+        const deleteBtn = makeSnippetElement(
+            "button",
+            "delete-snippet-btn",
+            "Delete"
+        );
+
+        insertBtn.type = "button";
+        editBtn.type = "button";
+        deleteBtn.type = "button";
+
+        // INSERT
+
+        insertBtn.addEventListener("click", () => {
+
+            if (
+                isRunning ||
+                formatting ||
+                currentMode !== "practice"
+            ) {
+                return;
+            }
+
+            const editor = $("codeEditor");
+
+            const [start, end] =
+                snippetSelection;
+
+            insertText(
+                editor,
+                snippet.code,
+                start,
+                end,
+                start + snippet.code.length
+            );
+
+            closeSnippets();
+
+            editor.focus();
+
+            setEditorStatus(
+                "Snippet inserted.",
+                "success"
+            );
+
+        });
+
+        // EDIT
+
+        editBtn.addEventListener("click", () => {
+
+            openSnippetForm(snippet);
+
+        });
+
+        // DELETE
+
+        deleteBtn.addEventListener("click", () => {
+
+            const confirmed = confirm(
+                "Delete snippet " +
+                snippet.name +
+                "?"
+            );
+
+            if (!confirmed) return;
+
+            const next = snippets.filter(
+                s => s.id !== snippet.id
+            );
+
+            if (persistSnippets(next)) {
+
+                closeSnippetForm();
+
+                renderSnippets();
+
+            }
+
+        });
+
+        actions.append(
+            insertBtn,
+            editBtn,
+            deleteBtn
+        );
+
+        card.append(
+            title,
+            meta,
+            preview,
+            actions
+        );
+
+        list.appendChild(card);
+
+    });
+
+}
+
+// ========================================
+// EXPAND CUSTOM SNIPPET SHORTCUT
+// ========================================
+
+function expandSnippet(editor, start, end) {
+
+    if (
+        start !== end ||
+        !student.rollNumber
+    ) {
+        return false;
+    }
+
+    const before =
+        editor.value.slice(0, start);
+
+    const match = before.match(
+        /(?:^|\s)([A-Za-z_$][A-Za-z0-9_$]*)$/
+    );
+
+    if (!match) return false;
+
+    if (
+        /[A-Za-z0-9_$]/.test(
+            editor.value[start] || ""
+        )
+    ) {
+        return false;
+    }
+
+    const snippet = snippets.find(
+        s => s.shortcut === match[1]
+    );
+
+    if (!snippet) return false;
+
+    const offset =
+        start - match[1].length;
+
+    const line = before.slice(
+        before.lastIndexOf("\n") + 1
+    );
+
+    const indentation =
+        line.match(/^[ \t]*/)[0];
+
+    const code = snippet.code.replace(
+        /\n/g,
+        "\n" + indentation
+    );
+
+    insertText(
+        editor,
+        code,
+        offset,
+        end,
+        offset + code.length
+    );
+
+    setEditorStatus(
+        "Snippet inserted: " + snippet.name,
+        "success"
+    );
+
+    return true;
+
+}
+
+// ========================================
+// BEAUTIFY JAVA CODE
+// ========================================
+
+async function beautifyCode() {
+
+    if (
+        isRunning ||
+        formatting ||
+        currentMode !== "practice"
+    ) {
+        return;
+    }
+
+    const editor = $("codeEditor");
+
+    const original = editor.value;
+
+    if (!original.trim()) {
+
+        setEditorStatus(
+            "Enter Java code first.",
+            "error"
+        );
+
+        return;
+
+    }
+
+    if (
+        new TextEncoder().encode(original).length >
+        100 * 1024
+    ) {
+
+        setEditorStatus(
+            "Source code size limit exceeded.",
+            "error"
+        );
+
+        return;
+
+    }
+
+    const session = sessionId;
+
+    const controller =
+        new AbortController();
+
+    const timeout = setTimeout(() => {
+
+        controller.abort();
+
+    }, 90000);
+
+    formatting = true;
+
+    updateEditorTools();
+
+    $("beautifyBtn").textContent =
+        "Formatting...";
+
+    setEditorStatus(
+        "Formatting Java code..."
+    );
+
+    try {
+
+        const url = getActivityURL().replace(
+            /\/api\/activity$/,
+            "/api/beautify"
+        );
+
+        const response = await fetch(
+            url,
+            {
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                body: JSON.stringify({
+                    code: original
+                }),
+
+                signal: controller.signal
+            }
+        );
+
+        if (!response.ok) {
+
+            throw new Error(
+                "Java formatting failed. Check your code or formatter service."
+            );
+
+        }
+
+        const result =
+            await response.json();
+
+        if (
+            typeof result.code !== "string" ||
+            !result.code.trim()
+        ) {
+
+            throw new Error(
+                "Invalid formatter response."
+            );
+
+        }
+
+        if (
+            session !== sessionId ||
+            currentMode !== "practice" ||
+            isRunning ||
+            editor.value !== original ||
+            $("editorPage").classList.contains("hidden")
+        ) {
+            return;
+        }
+
+        editor.value = result.code;
+
+        updateLineNumbers();
+
+        editor.focus();
+
+        setEditorStatus(
+            "Code beautified successfully.",
+            "success"
+        );
+
+    } catch (error) {
+
+        if (
+            session === sessionId &&
+            currentMode === "practice" &&
+            !$("editorPage").classList.contains("hidden")
+        ) {
+
+            setEditorStatus(
+
+                error.name === "AbortError"
+
+                    ? "Formatting timed out."
+
+                    : error.message,
+
+                "error"
+
+            );
+
+        }
+
+    } finally {
+
+        clearTimeout(timeout);
+
+        formatting = false;
+
+        $("beautifyBtn").textContent =
+            "Beautify";
+
+        updateEditorTools();
+
+    }
+
+}
+
+// ========================================
 // PRACTICE MODE
 // ========================================
 
@@ -377,11 +1178,17 @@ function handlePracticeKey(event) {
         event.isComposing
     ) return;
 
-    // TAB
+    // TAB AND SNIPPET EXPANSION
 
     if (event.key === "Tab") {
 
         event.preventDefault();
+
+        if (
+            expandSnippet(editor, start, end)
+        ) {
+            return;
+        }
 
         insertText(
             editor,
@@ -549,7 +1356,10 @@ function handlePracticeKey(event) {
         ) {
 
             newIndent =
-                newIndent.slice(0, -INDENT.length);
+                newIndent.slice(
+                    0,
+                    -INDENT.length
+                );
 
         }
 
@@ -577,9 +1387,12 @@ function handlePrankKey(event) {
 
     if (event.ctrlKey || event.metaKey) {
 
-        const key = event.key.toLowerCase();
+        const key =
+            event.key.toLowerCase();
 
-        if (["v", "x", "z", "y"].includes(key)) {
+        if (
+            ["v", "x", "z", "y"].includes(key)
+        ) {
 
             event.preventDefault();
 
@@ -589,7 +1402,10 @@ function handlePrankKey(event) {
 
     }
 
-    if (event.altKey || event.isComposing) return;
+    if (
+        event.altKey ||
+        event.isComposing
+    ) return;
 
     if (
         event.key === "Backspace" ||
@@ -610,7 +1426,9 @@ function handlePrankKey(event) {
 
     event.preventDefault();
 
-    if (secretIndex >= secretCode.length) return;
+    if (
+        secretIndex >= secretCode.length
+    ) return;
 
     secretIndex++;
 
@@ -622,7 +1440,8 @@ function handlePrankKey(event) {
         editor.value.length
     );
 
-    editor.scrollTop = editor.scrollHeight;
+    editor.scrollTop =
+        editor.scrollHeight;
 
     updateLineNumbers();
 
@@ -644,13 +1463,16 @@ function preventPrankEditing(event) {
 
 function updateFileName() {
 
-    const language = $("language").value;
+    const language =
+        $("language").value;
 
     const fileNames = {
+
         java: "Main.java",
         python: "main.py",
         c: "main.c",
         cpp: "main.cpp"
+
     };
 
     $("fileName").textContent =
@@ -709,7 +1531,8 @@ function clearTerminal() {
     $("output").textContent =
         "Output will appear here...";
 
-    $("terminalStatus").textContent = "Ready";
+    $("terminalStatus").textContent =
+        "Ready";
 
     $("terminalInput").value = "";
 
@@ -754,7 +1577,10 @@ function clearEditor() {
     }
 
     updateLineNumbers();
+
     clearTerminal();
+
+    setEditorStatus();
 
     $("codeEditor").focus();
 
@@ -766,7 +1592,8 @@ function clearEditor() {
 
 function getWebSocketURL() {
 
-    const hostname = window.location.hostname;
+    const hostname =
+        window.location.hostname;
 
     if (
         ["localhost", "127.0.0.1", ""]
@@ -782,7 +1609,7 @@ function getWebSocketURL() {
 }
 
 // ========================================
-// RUN AND STOP BUTTONS
+// RESET RUN BUTTONS
 // ========================================
 
 function resetRunButtons() {
@@ -790,16 +1617,21 @@ function resetRunButtons() {
     isRunning = false;
 
     $("runBtn").disabled = false;
-    $("runBtn").textContent = "▶ Run";
+
+    $("runBtn").textContent =
+        "▶ Run";
 
     $("stopBtn").disabled = true;
 
     $("clearBtn").disabled = false;
+
     $("editorBackBtn").disabled = false;
 
     $("codeEditor").readOnly = false;
 
     setTerminalInput(false);
+
+    updateEditorTools();
 
 }
 
@@ -810,6 +1642,7 @@ function resetRunButtons() {
 function finishExecution(status) {
 
     clearTimeout(connectionTimer);
+
     clearTimeout(stopTimer);
 
     connectionTimer = null;
@@ -821,7 +1654,8 @@ function finishExecution(status) {
 
     resetRunButtons();
 
-    $("terminalStatus").textContent = status;
+    $("terminalStatus").textContent =
+        status;
 
     if (
         currentSocket &&
@@ -847,9 +1681,11 @@ function connectTerminal(code) {
 
     setTerminalInput(false);
 
-    const wsUrl = getWebSocketURL();
+    const wsUrl =
+        getWebSocketURL();
 
-    const isOnline = wsUrl.startsWith("wss://");
+    const isOnline =
+        wsUrl.startsWith("wss://");
 
     if (
         !wsUrl.startsWith("ws://") &&
@@ -860,15 +1696,20 @@ function connectTerminal(code) {
             "Invalid WebSocket URL: " + wsUrl
         );
 
-        finishExecution("Invalid backend URL.");
+        finishExecution(
+            "Invalid backend URL."
+        );
 
         return;
 
     }
 
     $("terminalStatus").textContent =
+
         isOnline
+
             ? "Connecting to Render server..."
+
             : "Connecting to local AMIH server...";
 
     let ws;
@@ -882,10 +1723,13 @@ function connectTerminal(code) {
     } catch (error) {
 
         appendTerminal(
-            "Connection error: " + error.message
+            "Connection error: " +
+            error.message
         );
 
-        finishExecution("Connection failed.");
+        finishExecution(
+            "Connection failed."
+        );
 
         return;
 
@@ -897,14 +1741,18 @@ function connectTerminal(code) {
 
         if (socket !== ws) return;
 
-        if (ws.readyState === WebSocket.CONNECTING) {
+        if (
+            ws.readyState === WebSocket.CONNECTING
+        ) {
 
             appendTerminal(
                 "\nConnection timed out.\n" +
                 "The backend server may be starting. Try again."
             );
 
-            finishExecution("Connection timed out.");
+            finishExecution(
+                "Connection timed out."
+            );
 
         }
 
@@ -920,15 +1768,20 @@ function connectTerminal(code) {
 
         if (stopRequested) {
 
-            finishExecution("Connection cancelled.");
+            finishExecution(
+                "Connection cancelled."
+            );
 
             return;
 
         }
 
         ws.send(JSON.stringify({
+
             type: "start",
+
             code: code
+
         }));
 
         $("terminalStatus").textContent =
@@ -936,7 +1789,7 @@ function connectTerminal(code) {
 
     });
 
-    // SERVER MESSAGES
+    // RECEIVE SERVER MESSAGES
 
     ws.addEventListener("message", event => {
 
@@ -946,17 +1799,24 @@ function connectTerminal(code) {
 
         try {
 
-            message = JSON.parse(event.data);
+            message = JSON.parse(
+                event.data
+            );
 
         } catch {
 
-            appendTerminal(String(event.data));
+            appendTerminal(
+                String(event.data)
+            );
 
             return;
 
         }
 
-        if (!message || typeof message !== "object") {
+        if (
+            !message ||
+            typeof message !== "object"
+        ) {
 
             return;
 
@@ -996,7 +1856,10 @@ function connectTerminal(code) {
 
                 appendTerminal(
                     "\n" +
-                    (message.data || "Unknown server error") +
+                    (
+                        message.data ||
+                        "Unknown server error"
+                    ) +
                     "\n"
                 );
 
@@ -1047,7 +1910,9 @@ function connectTerminal(code) {
 
         }
 
-        finishExecution("Connection failed.");
+        finishExecution(
+            "Connection failed."
+        );
 
     });
 
@@ -1057,7 +1922,9 @@ function connectTerminal(code) {
 
         if (socket !== ws) return;
 
-        finishExecution("Connection closed.");
+        finishExecution(
+            "Connection closed."
+        );
 
     });
 
@@ -1076,14 +1943,20 @@ function sendTerminalInput() {
         stopRequested
     ) return;
 
-    const input = $("terminalInput").value;
+    const input =
+        $("terminalInput").value;
 
     socket.send(JSON.stringify({
+
         type: "input",
+
         data: input + "\n"
+
     }));
 
-    appendTerminal(input + "\n");
+    appendTerminal(
+        input + "\n"
+    );
 
     $("terminalInput").value = "";
 
@@ -1102,9 +1975,11 @@ function runCode() {
 
     if (isRunning) return;
 
-    const code = $("codeEditor").value;
+    const code =
+        $("codeEditor").value;
 
-    const language = $("language").value;
+    const language =
+        $("language").value;
 
     if (!code.trim()) {
 
@@ -1165,17 +2040,23 @@ function runCode() {
     });
 
     isRunning = true;
+
     stopRequested = false;
 
     $("runBtn").disabled = true;
-    $("runBtn").textContent = "Running...";
+
+    $("runBtn").textContent =
+        "Running...";
 
     $("stopBtn").disabled = false;
 
     $("clearBtn").disabled = true;
+
     $("editorBackBtn").disabled = true;
 
     $("codeEditor").readOnly = true;
+
+    updateEditorTools();
 
     connectTerminal(code);
 
@@ -1198,15 +2079,22 @@ function stopProgram() {
     $("terminalStatus").textContent =
         "Stopping program...";
 
-    if (socket.readyState === WebSocket.OPEN) {
+    if (
+        socket.readyState === WebSocket.OPEN
+    ) {
 
         socket.send(JSON.stringify({
+
             type: "stop"
+
         }));
 
         stopTimer = setTimeout(() => {
 
-            if (isRunning && stopRequested) {
+            if (
+                isRunning &&
+                stopRequested
+            ) {
 
                 finishExecution(
                     "Disconnected. Server stop not confirmed."
@@ -1234,12 +2122,15 @@ function backToModes() {
 
     if (isRunning) return;
 
+    closeSnippets();
+
     currentMode = "practice";
 
     secretCode = "";
     secretIndex = 0;
 
     $("codeEditor").value = "";
+
     $("secretCode").value = "";
 
     resetRunButtons();
@@ -1262,12 +2153,21 @@ function logout() {
 
     void recordActivity("logout");
 
+    closeSnippets();
+
     student = {
+
         rollNumber: "",
+
         name: ""
+
     };
 
     sessionId = "";
+
+    snippets = [];
+
+    editingSnippet = null;
 
     currentMode = "practice";
 
@@ -1277,19 +2177,111 @@ function logout() {
     $("loginForm").reset();
 
     $("loginError").textContent = "";
+
     $("welcomeMessage").textContent = "";
 
     $("secretCode").value = "";
+
     $("codeEditor").value = "";
+
     $("language").value = "java";
 
     resetRunButtons();
 
     updateLineNumbers();
+
     updateFileName();
+
     clearTerminal();
 
     show("loginPage");
+
+}
+
+// ========================================
+// INITIALIZE SNIPPETS AND BEAUTIFY
+// ========================================
+
+function initializeEditorFeatures() {
+
+    $("beautifyBtn").addEventListener(
+        "click",
+        beautifyCode
+    );
+
+    $("snippetsBtn").addEventListener(
+        "click",
+        openSnippets
+    );
+
+    $("closeSnippetsBtn").addEventListener(
+        "click",
+        closeSnippets
+    );
+
+    $("doneSnippetsBtn").addEventListener(
+        "click",
+        closeSnippets
+    );
+
+    $("addSnippetBtn").addEventListener(
+        "click",
+        () => openSnippetForm()
+    );
+
+    $("cancelSnippetBtn").addEventListener(
+        "click",
+        closeSnippetForm
+    );
+
+    $("snippetForm").addEventListener(
+        "submit",
+        saveSnippet
+    );
+
+    $("snippetSearch").addEventListener(
+        "input",
+        renderSnippets
+    );
+
+    $("snippetsModal").addEventListener(
+        "close",
+        closeSnippetForm
+    );
+
+    $("snippetCode").addEventListener(
+        "keydown",
+        event => {
+
+            if (
+                event.key !== "Tab" ||
+                event.ctrlKey ||
+                event.metaKey ||
+                event.altKey
+            ) return;
+
+            event.preventDefault();
+
+            const editor =
+                $("snippetCode");
+
+            const start =
+                editor.selectionStart;
+
+            const end =
+                editor.selectionEnd;
+
+            editor.setRangeText(
+                INDENT,
+                start,
+                end,
+                "end"
+            );
+
+        }
+    );
+
+    updateEditorTools();
 
 }
 
@@ -1298,6 +2290,10 @@ function logout() {
 // ========================================
 
 document.addEventListener("DOMContentLoaded", () => {
+
+    // INITIALIZE NEW FEATURES
+
+    initializeEditorFeatures();
 
     // LOGIN
 
@@ -1428,7 +2424,10 @@ document.addEventListener("DOMContentLoaded", () => {
             if (currentMode === "prank") {
 
                 $("codeEditor").value =
-                    secretCode.slice(0, secretIndex);
+                    secretCode.slice(
+                        0,
+                        secretIndex
+                    );
 
             }
 
@@ -1460,16 +2459,19 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // PREVENT UNWANTED AUTOTYPE EDITING
 
-    ["beforeinput", "paste", "cut", "drop"].forEach(
-        eventName => {
+    [
+        "beforeinput",
+        "paste",
+        "cut",
+        "drop"
+    ].forEach(eventName => {
 
-            $("codeEditor").addEventListener(
-                eventName,
-                preventPrankEditing
-            );
+        $("codeEditor").addEventListener(
+            eventName,
+            preventPrankEditing
+        );
 
-        }
-    );
+    });
 
     // SYNCHRONIZE SCROLLING
 
@@ -1490,6 +2492,8 @@ document.addEventListener("DOMContentLoaded", () => {
     updateFileName();
 
     clearTerminal();
+
+    updateEditorTools();
 
     show("loginPage");
 

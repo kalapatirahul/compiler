@@ -8,14 +8,20 @@ const db = require("./firebase-config");
 const app = express();
 const server = http.createServer(app);
 
+// ========================================
+// SERVER CONFIGURATION
+// ========================================
+
 const PORT = process.env.PORT || 3000;
 const IS_RENDER = Boolean(process.env.RENDER);
 
 const MAX_CODE_SIZE = 100 * 1024;
 const MAX_OUTPUT_SIZE = 1024 * 1024;
 const MAX_ACTIVE_PROGRAMS = 2;
+const MAX_ACTIVE_FORMATTERS = 2;
 
 let activePrograms = 0;
+let activeFormatters = 0;
 
 const wss = new WebSocket.Server({
     server,
@@ -24,11 +30,11 @@ const wss = new WebSocket.Server({
 });
 
 // ========================================
-// FIREBASE ACTIVITY CONFIGURATION
+// API CONFIGURATION
 // ========================================
 
 app.use(express.json({
-    limit: "128kb"
+    limit: "640kb"
 }));
 
 const allowedOrigins = new Set([
@@ -49,26 +55,38 @@ const allowedActivities = new Set([
 ]);
 
 const activityLimits = new Map();
+const formatterLimits = new Map();
 
-function checkActivityLimit(ip) {
+// ========================================
+// RATE LIMITING
+// ========================================
+
+function checkRateLimit(
+    storage,
+    ip,
+    maximum,
+    duration = 60000
+) {
 
     const now = Date.now();
 
-    let entry = activityLimits.get(ip);
+    let entry = storage.get(ip);
 
     if (!entry || now >= entry.expires) {
 
         entry = {
             count: 0,
-            expires: now + 60000
+            expires: now + duration
         };
 
-        activityLimits.set(ip, entry);
+        storage.set(ip, entry);
 
     }
 
-    if (entry.count >= 120) {
+    if (entry.count >= maximum) {
+
         return false;
+
     }
 
     entry.count++;
@@ -81,11 +99,20 @@ const limitCleanup = setInterval(() => {
 
     const now = Date.now();
 
-    for (const [ip, entry] of activityLimits) {
+    const limitMaps = [
+        activityLimits,
+        formatterLimits
+    ];
 
-        if (now >= entry.expires) {
+    for (const storage of limitMaps) {
 
-            activityLimits.delete(ip);
+        for (const [ip, entry] of storage) {
+
+            if (now >= entry.expires) {
+
+                storage.delete(ip);
+
+            }
 
         }
 
@@ -109,6 +136,11 @@ app.get("/", (req, res) => {
 
 app.get("/style.css", (req, res) => {
 
+    res.setHeader(
+        "Cache-Control",
+        "no-cache"
+    );
+
     res.sendFile(
         path.join(__dirname, "style.css")
     );
@@ -117,7 +149,10 @@ app.get("/style.css", (req, res) => {
 
 app.get("/script.js", (req, res) => {
 
-    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader(
+        "Cache-Control",
+        "no-cache"
+    );
 
     res.sendFile(
         path.join(__dirname, "script.js")
@@ -126,52 +161,61 @@ app.get("/script.js", (req, res) => {
 });
 
 // ========================================
-// FIREBASE ACTIVITY API
+// CORS CONFIGURATION
 // ========================================
 
-app.use("/api/activity", (req, res, next) => {
+app.use(
+    ["/api/activity", "/api/beautify"],
+    (req, res, next) => {
 
-    const origin = req.headers.origin;
+        const origin = req.headers.origin;
 
-    if (origin) {
+        if (origin) {
 
-        if (!allowedOrigins.has(origin)) {
+            if (!allowedOrigins.has(origin)) {
 
-            return res.status(403).json({
-                success: false,
-                message: "Origin not allowed."
-            });
+                return res.status(403).json({
+
+                    success: false,
+
+                    message: "Origin not allowed."
+
+                });
+
+            }
+
+            res.setHeader(
+                "Access-Control-Allow-Origin",
+                origin
+            );
+
+            res.setHeader(
+                "Vary",
+                "Origin"
+            );
 
         }
 
         res.setHeader(
-            "Access-Control-Allow-Origin",
-            origin
+            "Access-Control-Allow-Methods",
+            "POST, OPTIONS"
         );
 
-        res.setHeader("Vary", "Origin");
+        res.setHeader(
+            "Access-Control-Allow-Headers",
+            "Content-Type"
+        );
+
+        if (req.method === "OPTIONS") {
+
+            return res.sendStatus(204);
+
+        }
+
+        next();
 
     }
-
-    res.setHeader(
-        "Access-Control-Allow-Methods",
-        "POST, OPTIONS"
-    );
-
-    res.setHeader(
-        "Access-Control-Allow-Headers",
-        "Content-Type"
-    );
-
-    if (req.method === "OPTIONS") {
-
-        return res.sendStatus(204);
-
-    }
-
-    next();
-
-});
+);
 
 // ========================================
 // SAVE STUDENT ACTIVITY
@@ -182,17 +226,29 @@ app.post("/api/activity", async (req, res) => {
     if (!db) {
 
         return res.status(503).json({
+
             success: false,
+
             message: "Firebase is not configured."
+
         });
 
     }
 
-    if (!checkActivityLimit(req.ip)) {
+    if (
+        !checkRateLimit(
+            activityLimits,
+            req.ip,
+            120
+        )
+    ) {
 
         return res.status(429).json({
+
             success: false,
+
             message: "Too many activity requests."
+
         });
 
     }
@@ -230,8 +286,11 @@ app.post("/api/activity", async (req, res) => {
         ) {
 
             return res.status(400).json({
+
                 success: false,
+
                 message: "Invalid roll number."
+
             });
 
         }
@@ -241,8 +300,11 @@ app.post("/api/activity", async (req, res) => {
         if (!name || name.length > 80) {
 
             return res.status(400).json({
+
                 success: false,
+
                 message: "Invalid student name."
+
             });
 
         }
@@ -252,8 +314,11 @@ app.post("/api/activity", async (req, res) => {
         if (!allowedActivities.has(activity)) {
 
             return res.status(400).json({
+
                 success: false,
+
                 message: "Invalid activity."
+
             });
 
         }
@@ -266,8 +331,11 @@ app.post("/api/activity", async (req, res) => {
         ) {
 
             return res.status(400).json({
+
                 success: false,
+
                 message: "Invalid session ID."
+
             });
 
         }
@@ -319,8 +387,11 @@ app.post("/api/activity", async (req, res) => {
             ) {
 
                 return res.status(400).json({
+
                     success: false,
+
                     message: "Invalid coding mode."
+
                 });
 
             }
@@ -332,15 +403,20 @@ app.post("/api/activity", async (req, res) => {
             ) {
 
                 return res.status(400).json({
+
                     success: false,
+
                     message: "Invalid Java source code."
+
                 });
 
             }
 
             activityData.mode =
                 mode === "practice"
+
                     ? "Practice"
+
                     : "AutoType";
 
             activityData.language = "Java";
@@ -366,8 +442,11 @@ app.post("/api/activity", async (req, res) => {
     } catch (error) {
 
         console.error(
+
             "Firebase activity error:",
+
             error.message
+
         );
 
         res.status(500).json({
@@ -377,6 +456,189 @@ app.post("/api/activity", async (req, res) => {
             message: "Unable to record activity."
 
         });
+
+    }
+
+});
+
+// ========================================
+// JAVA BEAUTIFY CONFIGURATION
+// ========================================
+
+let prettierModule = null;
+
+async function getJavaFormatter() {
+
+    if (!prettierModule) {
+
+        prettierModule = await import(
+            "prettier"
+        );
+
+    }
+
+    return prettierModule;
+
+}
+
+// ========================================
+// BEAUTIFY JAVA CODE API
+// ========================================
+
+app.post("/api/beautify", async (req, res) => {
+
+    // RATE LIMIT
+
+    if (
+        !checkRateLimit(
+            formatterLimits,
+            req.ip,
+            30
+        )
+    ) {
+
+        return res.status(429).json({
+
+            success: false,
+
+            message: "Too many formatting requests. Please try again later."
+
+        });
+
+    }
+
+    const code = req.body?.code;
+
+    // VALIDATE SOURCE CODE
+
+    if (
+        typeof code !== "string" ||
+        !code.trim()
+    ) {
+
+        return res.status(400).json({
+
+            success: false,
+
+            message: "Please enter some Java code."
+
+        });
+
+    }
+
+    // CHECK CODE SIZE
+
+    if (
+        Buffer.byteLength(code) >
+        MAX_CODE_SIZE
+    ) {
+
+        return res.status(400).json({
+
+            success: false,
+
+            message: "Source code size limit exceeded."
+
+        });
+
+    }
+
+    // CHECK FORMATTER CAPACITY
+
+    if (
+        activeFormatters >=
+        MAX_ACTIVE_FORMATTERS
+    ) {
+
+        return res.status(429).json({
+
+            success: false,
+
+            message: "Formatter is busy. Please try again."
+
+        });
+
+    }
+
+    activeFormatters++;
+
+    try {
+
+        // LOAD JAVA FORMATTER
+
+        const prettier =
+            await getJavaFormatter();
+
+        // FORMAT JAVA CODE
+
+        const formattedCode =
+            await prettier.format(
+                code,
+                {
+                    parser: "java",
+
+                    plugins: [
+                        "prettier-plugin-java"
+                    ],
+
+                    tabWidth: 4,
+
+                    useTabs: false,
+
+                    printWidth: 100,
+
+                    endOfLine: "lf"
+
+                }
+            );
+
+        // RETURN FORMATTED CODE
+
+        return res.status(200).json({
+
+            success: true,
+
+            code: formattedCode,
+
+            message: "Code beautified successfully."
+
+        });
+
+    } catch (error) {
+
+        // DO NOT LOG STUDENT SOURCE CODE
+
+        console.error(
+            "Java formatter failed:",
+            error.name
+        );
+
+        if (
+            error.code === "ERR_MODULE_NOT_FOUND" ||
+            error.code === "MODULE_NOT_FOUND"
+        ) {
+
+            return res.status(503).json({
+
+                success: false,
+
+                message: "Java formatter is not installed."
+
+            });
+
+        }
+
+        return res.status(400).json({
+
+            success: false,
+
+            message: "Unable to beautify Java code. Check your syntax."
+
+        });
+
+    } finally {
+
+        activeFormatters--;
 
     }
 
@@ -399,7 +661,13 @@ app.get("/health", (req, res) => {
             process.env.E2B_TEMPLATE
         ),
 
-        firebaseConfigured: Boolean(db)
+        firebaseConfigured: Boolean(db),
+
+        beautifyEnabled: true,
+
+        activePrograms: activePrograms,
+
+        activeFormatters: activeFormatters
 
     });
 
@@ -421,22 +689,31 @@ wss.on("connection", (ws) => {
     let outputSize = 0;
     let timer = null;
 
+    // ========================================
     // SEND MESSAGE
+    // ========================================
 
     function send(type, data = {}) {
 
-        if (ws.readyState === WebSocket.OPEN) {
+        if (
+            ws.readyState === WebSocket.OPEN
+        ) {
 
             ws.send(JSON.stringify({
+
                 type,
+
                 ...data
+
             }));
 
         }
 
     }
 
+    // ========================================
     // SEND OUTPUT
+    // ========================================
 
     function output(data) {
 
@@ -449,7 +726,9 @@ wss.on("connection", (ws) => {
         if (outputSize > MAX_OUTPUT_SIZE) {
 
             send("error", {
+
                 data: "Output limit exceeded."
+
             });
 
             void stopProgram();
@@ -459,12 +738,16 @@ wss.on("connection", (ws) => {
         }
 
         send("output", {
+
             data: text
+
         });
 
     }
 
+    // ========================================
     // STOP PROGRAM
+    // ========================================
 
     async function stopProgram() {
 
@@ -496,47 +779,73 @@ wss.on("connection", (ws) => {
 
         if (running) return;
 
+        // EMPTY CODE CHECK
+
         if (!code.trim()) {
 
             send("error", {
+
                 data: "Please enter some Java code."
+
             });
 
             send("finished", {
+
                 exitCode: 1
+
             });
 
             return;
 
         }
 
-        if (Buffer.byteLength(code) > MAX_CODE_SIZE) {
+        // SOURCE CODE SIZE CHECK
+
+        if (
+            Buffer.byteLength(code) >
+            MAX_CODE_SIZE
+        ) {
 
             send("error", {
+
                 data: "Source code size limit exceeded."
+
             });
 
             send("finished", {
+
                 exitCode: 1
+
             });
 
             return;
 
         }
 
-        if (activePrograms >= MAX_ACTIVE_PROGRAMS) {
+        // SERVER CAPACITY CHECK
+
+        if (
+            activePrograms >=
+            MAX_ACTIVE_PROGRAMS
+        ) {
 
             send("error", {
+
                 data: "Server is busy. Please try again."
+
             });
 
             send("finished", {
+
                 exitCode: 1
+
             });
 
             return;
 
         }
+
+        // E2B CONFIGURATION CHECK
 
         if (
             !process.env.E2B_API_KEY ||
@@ -544,11 +853,15 @@ wss.on("connection", (ws) => {
         ) {
 
             send("error", {
+
                 data: "Java execution service is not configured."
+
             });
 
             send("finished", {
+
                 exitCode: 1
+
             });
 
             return;
@@ -556,16 +869,23 @@ wss.on("connection", (ws) => {
         }
 
         running = true;
+
         stopped = false;
+
         acceptingInput = false;
+
         outputSize = 0;
 
         activePrograms++;
 
+        // EXECUTION TIME LIMIT
+
         timer = setTimeout(() => {
 
             send("error", {
+
                 data: "Execution time limit exceeded."
+
             });
 
             void stopProgram();
@@ -576,7 +896,12 @@ wss.on("connection", (ws) => {
 
         try {
 
-            const { Sandbox } = await import("e2b");
+            // LOAD E2B
+
+            const { Sandbox } =
+                await import("e2b");
+
+            // CREATE SANDBOX
 
             sandbox = await Sandbox.create(
 
@@ -584,6 +909,7 @@ wss.on("connection", (ws) => {
 
                 {
                     timeoutMs: 120000,
+
                     allowInternetAccess: false
                 }
 
@@ -591,7 +917,7 @@ wss.on("connection", (ws) => {
 
             if (stopped) return;
 
-            // CREATE JAVA FILE
+            // CREATE JAVA SOURCE FILE
 
             await sandbox.files.write(
 
@@ -612,15 +938,20 @@ wss.on("connection", (ws) => {
 
                     {
                         timeoutMs: 30000,
+
                         onStdout: output,
+
                         onStderr: output
                     }
 
                 );
 
+            // COMPILATION FAILED
+
             if (compileResult.exitCode !== 0) {
 
-                exitCode = compileResult.exitCode;
+                exitCode =
+                    compileResult.exitCode;
 
                 return;
 
@@ -630,19 +961,24 @@ wss.on("connection", (ws) => {
 
             // EXECUTE JAVA
 
-            command = await sandbox.commands.run(
+            command =
+                await sandbox.commands.run(
 
-                "java -Xmx128m -cp /tmp Main",
+                    "java -Xmx128m -cp /tmp Main",
 
-                {
-                    background: true,
-                    stdin: true,
-                    timeoutMs: 60000,
-                    onStdout: output,
-                    onStderr: output
-                }
+                    {
+                        background: true,
 
-            );
+                        stdin: true,
+
+                        timeoutMs: 60000,
+
+                        onStdout: output,
+
+                        onStderr: output
+                    }
+
+                );
 
             if (stopped) return;
 
@@ -652,7 +988,10 @@ wss.on("connection", (ws) => {
 
             send("input");
 
-            const result = await command.wait();
+            // WAIT FOR PROGRAM COMPLETION
+
+            const result =
+                await command.wait();
 
             exitCode = result.exitCode;
 
@@ -660,13 +999,16 @@ wss.on("connection", (ws) => {
 
             if (!stopped) {
 
-                if (typeof error.exitCode === "number") {
+                if (
+                    typeof error.exitCode === "number"
+                ) {
 
                     exitCode = error.exitCode;
 
                     send("error", {
 
-                        data: "Java program exited with code " +
+                        data:
+                            "Java program exited with code " +
                             exitCode
 
                     });
@@ -679,7 +1021,9 @@ wss.on("connection", (ws) => {
 
                     });
 
-                    console.error(error.message);
+                    console.error(
+                        error.message
+                    );
 
                 }
 
@@ -687,11 +1031,15 @@ wss.on("connection", (ws) => {
 
         } finally {
 
+            // CLEAR EXECUTION TIMER
+
             clearTimeout(timer);
 
             timer = null;
 
             acceptingInput = false;
+
+            // DESTROY SANDBOX
 
             if (sandbox) {
 
@@ -701,18 +1049,23 @@ wss.on("connection", (ws) => {
 
                 } catch (error) {
 
-                    console.error(error.message);
+                    console.error(
+                        error.message
+                    );
 
                 }
 
             }
 
             sandbox = null;
+
             command = null;
 
             running = false;
 
             activePrograms--;
+
+            // SEND FINAL STATUS
 
             if (stopped) {
 
@@ -769,15 +1122,21 @@ wss.on("connection", (ws) => {
 
         switch (message.type) {
 
+            // ========================================
             // START PROGRAM
+            // ========================================
 
             case "start":
 
                 if (running) break;
 
-                if (typeof message.code === "string") {
+                if (
+                    typeof message.code === "string"
+                ) {
 
-                    void compileJava(message.code);
+                    void compileJava(
+                        message.code
+                    );
 
                 } else {
 
@@ -797,7 +1156,9 @@ wss.on("connection", (ws) => {
 
                 break;
 
+            // ========================================
             // RUNTIME INPUT
+            // ========================================
 
             case "input":
 
@@ -830,7 +1191,9 @@ wss.on("connection", (ws) => {
 
                 break;
 
+            // ========================================
             // STOP PROGRAM
+            // ========================================
 
             case "stop":
 
@@ -846,7 +1209,9 @@ wss.on("connection", (ws) => {
 
                 break;
 
+            // ========================================
             // UNKNOWN REQUEST
+            // ========================================
 
             default:
 
@@ -860,7 +1225,9 @@ wss.on("connection", (ws) => {
 
     });
 
+    // ========================================
     // CONNECTION CLOSED
+    // ========================================
 
     ws.on("close", () => {
 
@@ -872,7 +1239,9 @@ wss.on("connection", (ws) => {
 
     });
 
+    // ========================================
     // CONNECTION ERROR
+    // ========================================
 
     ws.on("error", (error) => {
 
@@ -899,20 +1268,32 @@ wss.on("connection", (ws) => {
 // ========================================
 
 const HOST = IS_RENDER
+
     ? "0.0.0.0"
+
     : "127.0.0.1";
 
 server.listen(PORT, HOST, () => {
 
-    console.log("================================");
+    console.log(
+        "================================"
+    );
 
-    console.log("AMIH Compiler Server is running!");
+    console.log(
+        "AMIH Compiler Server is running!"
+    );
 
-    console.log(`Port: ${PORT}`);
+    console.log(
+        `Port: ${PORT}`
+    );
 
-    console.log(`Host: ${HOST}`);
+    console.log(
+        `Host: ${HOST}`
+    );
 
-    console.log("Password-free frontend enabled");
+    console.log(
+        "Password-free frontend enabled"
+    );
 
     console.log(
 
@@ -920,7 +1301,17 @@ server.listen(PORT, HOST, () => {
 
     );
 
-    console.log("================================");
+    console.log(
+        "Personal Snippets: Frontend storage"
+    );
+
+    console.log(
+        "Java Beautify API: Enabled"
+    );
+
+    console.log(
+        "================================"
+    );
 
     if (!IS_RENDER) {
 

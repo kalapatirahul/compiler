@@ -24,6 +24,9 @@
     --red: #ed5263;
     --yellow: #ffcf36;
 
+    --purple: #8b5cf6;
+    --purple-hover: #7544db;
+
     --dark-blue: #064b80;
     --editor: #102b49;
 }
@@ -42,7 +45,9 @@ body {
     font-family: "Segoe UI", Arial, sans-serif;
 }
 
-/* HEADER */
+/* ========================================
+   HEADER
+======================================== */
 
 .topbar {
     min-height: 72px;
@@ -86,6 +91,7 @@ body {
     border-radius: 50%;
     font-size: 18px;
     flex-shrink: 0;
+
     box-shadow: 0 3px 0 #075b91;
 }
 
@@ -95,7 +101,9 @@ body {
     font-weight: 650;
 }
 
-/* MAIN */
+/* ========================================
+   MAIN CONTAINER
+======================================== */
 
 .container {
     width: min(100% - 32px, 1200px);
@@ -103,7 +111,9 @@ body {
     flex: 1;
 }
 
-/* PANELS */
+/* ========================================
+   PANELS
+======================================== */
 
 .panel,
 .editor-panel {
@@ -148,11 +158,14 @@ h1 {
 .subtitle {
     margin-top: 10px;
     margin-bottom: 26px;
+
     color: var(--muted);
     line-height: 1.6;
 }
 
-/* INPUTS */
+/* ========================================
+   INPUTS
+======================================== */
 
 form {
     text-align: left;
@@ -161,6 +174,7 @@ form {
 label {
     display: block;
     margin: 17px 0 8px;
+
     color: var(--dark-blue);
     font-size: 14px;
     font-weight: 700;
@@ -170,15 +184,19 @@ input,
 textarea,
 select {
     width: 100%;
+
     border: 2px solid var(--border);
     border-radius: 11px;
     outline: none;
 
     background: #f3fbff;
     color: var(--text);
+
     font: inherit;
 
-    transition: border 0.2s, box-shadow 0.2s;
+    transition:
+        border 0.2s,
+        box-shadow 0.2s;
 }
 
 input,
@@ -205,7 +223,9 @@ textarea::placeholder {
     color: #8ca9bd;
 }
 
-/* BUTTONS */
+/* ========================================
+   BUTTONS
+======================================== */
 
 button {
     border: 0;
@@ -229,6 +249,10 @@ button:hover:not(:disabled) {
     transform: translateY(-2px);
 }
 
+button:active:not(:disabled) {
+    transform: translateY(0);
+}
+
 button:disabled {
     cursor: not-allowed;
     opacity: 0.65;
@@ -242,6 +266,7 @@ button:focus-visible {
 .primary-btn {
     background: var(--blue);
     color: white;
+
     box-shadow: 0 4px 0 #0876b4;
 }
 
@@ -257,6 +282,7 @@ button:focus-visible {
 
 .secondary-btn {
     border: 2px solid #a8cce0;
+
     background: #eaf6ff;
     color: var(--dark-blue);
 }
@@ -265,9 +291,38 @@ button:focus-visible {
     background: #d7efff;
 }
 
+/* BEAUTIFY BUTTON */
+
+.beautify-btn {
+    background: var(--purple);
+    color: white;
+
+    box-shadow: 0 4px 0 #6334c6;
+}
+
+.beautify-btn:hover:not(:disabled) {
+    background: var(--purple-hover);
+}
+
+/* SNIPPETS BUTTON */
+
+.snippets-btn {
+    background: var(--blue);
+    color: white;
+
+    box-shadow: 0 4px 0 #0876b4;
+}
+
+.snippets-btn:hover:not(:disabled) {
+    background: var(--blue-hover);
+}
+
+/* RUN BUTTON */
+
 .run-btn {
     background: var(--green);
     color: white;
+
     box-shadow: 0 4px 0 #118565;
 }
 
@@ -275,31 +330,45 @@ button:focus-visible {
     background: #11a87b;
 }
 
+/* STOP BUTTON */
+
 .stop-btn {
     background: var(--red);
     color: white;
 }
 
+.stop-btn:hover:not(:disabled) {
+    background: #dc4052;
+}
+
+/* ERROR MESSAGES */
+
 .error {
     min-height: 20px;
     margin-top: 10px;
+
     color: var(--red);
     font-size: 13px;
     line-height: 1.5;
 }
 
-/* VISIBILITY */
+/* ========================================
+   VISIBILITY
+======================================== */
 
 .hidden,
 [hidden] {
     display: none !important;
 }
 
-/* MODE SELECTION */
+/* ========================================
+   MODE SELECTION
+======================================== */
 
 .mode-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
+
     gap: 16px;
     margin-bottom: 24px;
 }
@@ -320,16 +389,19 @@ button:focus-visible {
 
     background: var(--panel-light);
     color: var(--text);
+
     text-align: left;
 }
 
 .practice-card:hover:not(:disabled) {
     border-color: var(--blue);
+
     box-shadow: 0 7px 18px rgba(21, 156, 224, 0.13);
 }
 
 .prank-card:hover:not(:disabled) {
     border-color: var(--red);
+
     box-shadow: 0 7px 18px rgba(237, 82, 99, 0.12);
 }
 
@@ -344,6 +416,7 @@ button:focus-visible {
 
 .mode-description {
     color: var(--muted);
+
     font-size: 13px;
     font-weight: 400;
     line-height: 1.5;
@@ -353,10 +426,13 @@ button:focus-visible {
     width: 100%;
 }
 
-/* PRANK SETUP */
+/* ========================================
+   AUTOTYPE SETUP
+======================================== */
 
 .hint {
     margin-top: 14px;
+
     color: var(--muted);
     font-size: 12px;
     line-height: 1.7;
@@ -365,6 +441,7 @@ button:focus-visible {
 .button-row {
     display: flex;
     justify-content: space-between;
+
     gap: 12px;
     margin-top: 18px;
 }
@@ -373,14 +450,18 @@ button:focus-visible {
     min-width: 100px;
 }
 
-/* EDITOR */
+/* ========================================
+   EDITOR
+======================================== */
 
 .editor-panel {
     overflow: hidden;
     border-radius: 16px;
 }
 
-/* TOOLBAR */
+/* ========================================
+   EDITOR TOOLBAR
+======================================== */
 
 .toolbar {
     display: flex;
@@ -392,47 +473,59 @@ button:focus-visible {
     padding: 20px 24px;
 
     background: #f0f9ff;
+
     border-bottom: 2px solid var(--border);
 }
 
 .language-group {
-    width: min(100%, 310px);
+    flex: 0 1 250px;
+    width: 100%;
+    min-width: 180px;
 }
 
 .language-group label {
     margin-top: 0;
     margin-bottom: 10px;
+
     color: var(--dark-blue);
 }
 
 .language-group select {
     min-height: 58px;
+
     background: white;
     border-color: #b4d7eb;
+
     font-size: 16px;
 }
 
 .toolbar-buttons {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
     flex-wrap: wrap;
-    gap: 10px;
+
+    gap: 9px;
 }
 
 .toolbar-buttons button {
     min-height: 52px;
-    padding: 12px 18px;
+    padding: 12px 15px;
+
+    white-space: nowrap;
 }
 
-/* FILE TAB */
+/* ========================================
+   FILE TAB
+======================================== */
 
 .file-tab {
     min-height: 52px;
 
     display: flex;
     align-items: center;
-    gap: 10px;
 
+    gap: 10px;
     padding: 12px 20px;
 
     background: #dff3ff;
@@ -447,6 +540,7 @@ button:focus-visible {
 .file-dot {
     width: 12px;
     height: 12px;
+
     border-radius: 50%;
 
     background: var(--yellow);
@@ -455,10 +549,13 @@ button:focus-visible {
     box-shadow: 0 0 0 3px rgba(255, 207, 54, 0.2);
 }
 
-/* CODE WINDOW */
+/* ========================================
+   CODE WINDOW
+======================================== */
 
 .code-window {
     display: flex;
+
     height: 390px;
     min-height: 200px;
 
@@ -471,21 +568,25 @@ button:focus-visible {
 .line-numbers {
     min-width: 55px;
     padding: 20px 14px;
+
     flex-shrink: 0;
 
     border-right: 1px solid #285477;
     color: #81b8db;
 
     text-align: right;
+
     font: 15px/1.65 Consolas, "Courier New", monospace;
 
     white-space: pre;
     user-select: none;
+
     overflow: hidden;
 }
 
 #codeEditor {
     flex: 1;
+
     width: 100%;
     min-width: 0;
     min-height: 0;
@@ -499,6 +600,7 @@ button:focus-visible {
 
     background: transparent;
     color: #e5f5ff;
+
     box-shadow: none;
 
     font: 15px/1.65 Consolas, "Courier New", monospace;
@@ -520,11 +622,52 @@ button:focus-visible {
     color: #7595ae;
 }
 
-/* OUTPUT TERMINAL */
+/* ========================================
+   EDITOR STATUS
+======================================== */
+
+.editor-status {
+    padding: 10px 20px;
+
+    background: #eaf8ff;
+    color: var(--dark-blue);
+
+    border-top: 1px solid var(--border);
+
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.editor-status:empty {
+    display: none;
+}
+
+.editor-status.success {
+    background: #e5f9f1;
+    color: #087b56;
+}
+
+.editor-status.error {
+    margin: 0;
+
+    background: #fff0f2;
+    color: #bf3545;
+}
+
+.editor-status.info {
+    background: #eaf8ff;
+    color: var(--dark-blue);
+}
+
+/* ========================================
+   OUTPUT TERMINAL
+======================================== */
 
 .output-section {
     padding: 24px;
+
     background: white;
+
     border-top: 2px solid var(--border);
 }
 
@@ -532,6 +675,7 @@ button:focus-visible {
     display: flex;
     align-items: center;
     justify-content: space-between;
+
     gap: 12px;
     margin-bottom: 18px;
 }
@@ -543,8 +687,10 @@ button:focus-visible {
 
 .text-btn {
     padding: 7px 10px;
+
     background: transparent;
     color: var(--blue);
+
     font-size: 13px;
 }
 
@@ -552,7 +698,9 @@ button:focus-visible {
     background: #eaf6ff;
 }
 
-/* TERMINAL */
+/* ========================================
+   TERMINAL
+======================================== */
 
 .terminal {
     min-height: 180px;
@@ -585,7 +733,9 @@ button:focus-visible {
 .terminal-input-row {
     display: flex;
     align-items: center;
+
     gap: 9px;
+
     min-height: 28px;
     margin-top: 4px;
 }
@@ -597,6 +747,7 @@ button:focus-visible {
 
 #terminalInput {
     flex: 1;
+
     min-width: 0;
     min-height: 28px;
 
@@ -636,21 +787,595 @@ button:focus-visible {
 
 .terminal-hint {
     margin-top: 10px;
+
     color: var(--muted);
     font-size: 12px;
 }
 
-/* FOOTER */
+/* ========================================
+   PERSONAL SNIPPETS MODAL
+======================================== */
 
-footer {
-    padding: 20px 16px;
-    color: #527d9c;
+.snippets-modal {
+    position: fixed;
+    inset: 0;
+
+    width: min(760px, calc(100% - 32px));
+    max-width: calc(100% - 32px);
+
+    max-height: calc(100dvh - 48px);
+
+    margin: auto;
+    padding: 0;
+
+    border: 2px solid var(--border);
+    border-radius: 22px;
+
+    background: white;
+    color: var(--text);
+
+    box-shadow: 0 22px 65px rgba(6, 75, 128, 0.25);
+
+    overflow: auto;
+}
+
+.snippets-modal:not([open]) {
+    display: none;
+}
+
+.snippets-modal[open] {
+    animation: modalOpen 0.25s ease-out;
+}
+
+.snippets-modal::backdrop {
+    background: rgba(12, 38, 65, 0.60);
+    backdrop-filter: blur(4px);
+}
+
+/* MODAL ANIMATION */
+
+@keyframes modalOpen {
+    from {
+        opacity: 0;
+        transform: translateY(12px) scale(0.98);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+/* MODAL CONTENT */
+
+.snippets-modal-content {
+    padding: 26px;
+}
+
+/* ========================================
+   SNIPPETS HEADER
+======================================== */
+
+.snippets-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.snippets-header h2 {
+    color: var(--dark-blue);
+
+    font-size: 25px;
+    font-weight: 800;
+}
+
+.snippets-subtitle {
+    margin-top: 6px;
+
+    color: var(--muted);
+
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+/* CLOSE BUTTON */
+
+.modal-close-btn {
+    display: grid;
+    place-items: center;
+
+    flex-shrink: 0;
+
+    width: 38px;
+    height: 38px;
+
+    padding: 0;
+
+    border: 1px solid var(--border);
+    border-radius: 10px;
+
+    background: #eaf6ff;
+    color: var(--dark-blue);
+
+    font-size: 27px;
+    font-weight: 500;
+    line-height: 1;
+}
+
+.modal-close-btn:hover:not(:disabled) {
+    background: #ffe7eb;
+    color: var(--red);
+
+    border-color: var(--red);
+}
+
+/* ========================================
+   SNIPPETS ACTION BAR
+======================================== */
+
+.snippets-actions {
+    display: flex;
+    align-items: center;
+
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.snippet-search {
+    flex: 1;
+
+    width: 100%;
+    min-width: 0;
+    min-height: 46px;
+
+    background: #f3fbff;
+}
+
+.add-snippet-btn {
+    flex-shrink: 0;
+
+    min-height: 46px;
+
+    white-space: nowrap;
+}
+
+/* ========================================
+   SNIPPET COUNT
+======================================== */
+
+.snippets-info {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    margin-bottom: 14px;
+}
+
+.snippet-count {
+    color: var(--muted);
+
+    font-size: 13px;
+    font-weight: 650;
+}
+
+/* ========================================
+   ADD / EDIT SNIPPET FORM
+======================================== */
+
+.snippet-form {
+    padding: 22px;
+    margin-bottom: 22px;
+
+    border: 2px solid var(--border);
+    border-radius: 16px;
+
+    background: var(--panel-light);
+}
+
+.snippet-form h3 {
+    margin-bottom: 8px;
+
+    color: var(--dark-blue);
+
+    font-size: 19px;
+    font-weight: 750;
+}
+
+.snippet-form input,
+.snippet-form select {
+    background: white;
+}
+
+.snippet-form label {
+    margin-top: 15px;
+}
+
+.snippet-hint {
+    margin-top: 8px;
+
+    color: var(--muted);
+
     font-size: 12px;
-    font-weight: 600;
+    line-height: 1.6;
+}
+
+#snippetShortcut {
+    font-family: Consolas, "Courier New", monospace;
+}
+
+.snippet-code-editor {
+    width: 100%;
+    min-height: 180px;
+
+    padding: 16px;
+
+    border: 2px solid #285477;
+    border-radius: 11px;
+
+    background: var(--editor);
+    color: #e5f5ff;
+
+    font: 14px/1.65 Consolas, "Courier New", monospace;
+
+    tab-size: 4;
+    resize: vertical;
+
+    white-space: pre;
+    overflow-wrap: normal;
+    overflow: auto;
+}
+
+.snippet-code-editor::placeholder {
+    color: #7595ae;
+}
+
+.snippet-code-editor:focus {
+    border-color: var(--blue);
+
+    box-shadow: 0 0 0 4px rgba(21, 156, 224, 0.14);
+}
+
+.snippet-form-buttons {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+
+    gap: 10px;
+    margin-top: 18px;
+}
+
+.snippet-form-buttons button {
+    min-height: 43px;
+}
+
+/* ========================================
+   SAVED SNIPPETS LIST
+======================================== */
+
+.snippets-list {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+
+    gap: 14px;
+}
+
+.snippets-list:empty {
+    display: none;
+}
+
+/* ========================================
+   INDIVIDUAL SNIPPET CARD
+======================================== */
+
+.snippet-card {
+    min-width: 0;
+
+    padding: 17px;
+
+    border: 2px solid var(--border);
+    border-radius: 14px;
+
+    background: white;
+
+    transition:
+        border-color 0.2s,
+        box-shadow 0.2s;
+}
+
+.snippet-card:hover {
+    border-color: var(--blue);
+
+    box-shadow: 0 5px 14px rgba(21, 156, 224, 0.10);
+}
+
+.snippet-card-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.snippet-details,
+.snippet-card-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.snippet-title,
+.snippet-card-title {
+    color: var(--dark-blue);
+
+    font-size: 17px;
+    font-weight: 750;
+
+    overflow-wrap: anywhere;
+}
+
+.snippet-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+
+    gap: 8px;
+    margin-top: 8px;
+
+    color: var(--muted);
+    font-size: 12px;
+}
+
+/* SHORTCUT BADGE */
+
+.snippet-shortcut,
+.shortcut-badge {
+    display: inline-flex;
+    align-items: center;
+
+    padding: 5px 9px;
+
+    border: 1px solid #b6ddf4;
+    border-radius: 6px;
+
+    background: #eaf8ff;
+    color: var(--dark-blue);
+
+    font: 12px/1.4 Consolas, "Courier New", monospace;
+
+    font-weight: 700;
+
+    overflow-wrap: anywhere;
+}
+
+/* LANGUAGE BADGE */
+
+.snippet-language,
+.language-badge {
+    display: inline-block;
+
+    padding: 4px 8px;
+
+    border-radius: 5px;
+
+    background: #fff2c4;
+    color: #8a6400;
+
+    font-size: 11px;
+    font-weight: 700;
+}
+
+/* SNIPPET CODE PREVIEW */
+
+.snippet-preview,
+.snippet-code-preview {
+    max-height: 180px;
+
+    margin: 12px 0;
+    padding: 14px;
+
+    border: 1px solid #285477;
+    border-radius: 9px;
+
+    background: var(--editor);
+    color: #e5f5ff;
+
+    font: 13px/1.65 Consolas, "Courier New", monospace;
+
+    white-space: pre;
+    overflow: auto;
+
+    tab-size: 4;
+}
+
+/* ========================================
+   SNIPPET CARD BUTTONS
+======================================== */
+
+.snippet-card-actions,
+.snippet-card-buttons {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+
+    gap: 9px;
+    margin-top: 10px;
+}
+
+.insert-snippet-btn,
+.snippet-insert-btn {
+    flex: 1;
+
+    min-height: 40px;
+
+    background: var(--green);
+    color: white;
+
+    box-shadow: 0 3px 0 #118565;
+}
+
+.insert-snippet-btn:hover:not(:disabled),
+.snippet-insert-btn:hover:not(:disabled) {
+    background: #11a87b;
+}
+
+.edit-snippet-btn,
+.snippet-edit-btn {
+    min-height: 40px;
+
+    border: 1px solid #a8cce0;
+
+    background: #eaf6ff;
+    color: var(--dark-blue);
+}
+
+.edit-snippet-btn:hover:not(:disabled),
+.snippet-edit-btn:hover:not(:disabled) {
+    background: #d7efff;
+}
+
+.delete-snippet-btn,
+.snippet-delete-btn {
+    min-height: 40px;
+
+    border: 1px solid #ffc3cc;
+
+    background: #fff0f2;
+    color: #c73548;
+}
+
+.delete-snippet-btn:hover:not(:disabled),
+.snippet-delete-btn:hover:not(:disabled) {
+    background: var(--red);
+    color: white;
+}
+
+/* ========================================
+   EMPTY SNIPPETS STATE
+======================================== */
+
+.snippets-empty {
+    padding: 40px 20px;
+
+    border: 2px dashed var(--border);
+    border-radius: 15px;
+
+    background: #f5fbff;
+
+    color: var(--muted);
     text-align: center;
 }
 
-/* RESPONSIVE DESIGN */
+.snippets-empty-icon {
+    display: grid;
+    place-items: center;
+
+    width: 65px;
+    height: 65px;
+
+    margin: 0 auto 16px;
+
+    border: 2px solid var(--border);
+    border-radius: 18px;
+
+    background: #e1f4ff;
+    color: var(--blue);
+
+    font: 26px Consolas, "Courier New", monospace;
+    font-weight: 700;
+}
+
+.snippets-empty h3 {
+    margin-bottom: 8px;
+
+    color: var(--dark-blue);
+
+    font-size: 18px;
+}
+
+.snippets-empty p {
+    max-width: 320px;
+
+    margin: 0 auto;
+
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+/* ========================================
+   SNIPPETS FOOTER
+======================================== */
+
+.snippets-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+
+    gap: 16px;
+    padding-top: 18px;
+    margin-top: 20px;
+
+    border-top: 1px solid var(--border);
+}
+
+.snippets-footer .snippet-hint {
+    flex: 1;
+
+    max-width: 480px;
+    margin: 0;
+}
+
+.snippets-footer button {
+    min-width: 85px;
+    flex-shrink: 0;
+}
+
+/* ========================================
+   FOOTER
+======================================== */
+
+footer {
+    padding: 20px 16px;
+
+    color: #527d9c;
+
+    font-size: 12px;
+    font-weight: 600;
+
+    text-align: center;
+}
+
+/* ========================================
+   TABLET RESPONSIVE DESIGN
+======================================== */
+
+@media (max-width: 1000px) {
+
+    .toolbar {
+        align-items: stretch;
+    }
+
+    .language-group {
+        flex: 1 1 100%;
+        width: 100%;
+    }
+
+    .toolbar-buttons {
+        width: 100%;
+        justify-content: flex-start;
+    }
+
+    .toolbar-buttons button {
+        flex: 1;
+        padding: 12px 10px;
+    }
+}
+
+/* ========================================
+   MOBILE RESPONSIVE DESIGN
+======================================== */
 
 @media (max-width: 700px) {
 
@@ -678,18 +1403,24 @@ footer {
 
     .language-group {
         width: 100%;
+        min-width: 0;
     }
 
     .toolbar-buttons {
         width: 100%;
+
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 7px;
+
+        gap: 9px;
     }
 
     .toolbar-buttons button {
         min-width: 0;
+        min-height: 46px;
+
         padding: 11px 6px;
+
         font-size: 12px;
     }
 
@@ -709,7 +1440,12 @@ footer {
     .line-numbers {
         min-width: 42px;
         padding: 15px 9px;
+
         font-size: 13px;
+    }
+
+    .editor-status {
+        padding: 9px 14px;
     }
 
     .output-section {
@@ -723,7 +1459,98 @@ footer {
     .terminal {
         min-height: 160px;
         padding: 14px;
+
         font-size: 13px;
+    }
+
+    /* MOBILE SNIPPETS MODAL */
+
+    .snippets-modal {
+        width: calc(100% - 20px);
+        max-width: calc(100% - 20px);
+        max-height: calc(100dvh - 24px);
+
+        border-radius: 16px;
+    }
+
+    .snippets-modal-content {
+        padding: 18px;
+    }
+
+    .snippets-header {
+        margin-bottom: 18px;
+    }
+
+    .snippets-header h2 {
+        font-size: 21px;
+    }
+
+    .snippets-subtitle {
+        font-size: 12px;
+    }
+
+    .snippets-actions {
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .snippet-search {
+        flex: 1 1 100%;
+    }
+
+    .add-snippet-btn {
+        width: 100%;
+    }
+
+    .snippet-form {
+        padding: 16px;
+    }
+
+    .snippet-code-editor {
+        min-height: 150px;
+
+        padding: 12px;
+
+        font-size: 12px;
+    }
+
+    .snippet-card {
+        padding: 13px;
+    }
+
+    .snippet-title,
+    .snippet-card-title {
+        font-size: 15px;
+    }
+
+    .snippet-preview,
+    .snippet-code-preview {
+        padding: 12px;
+
+        font-size: 12px;
+    }
+
+    .snippet-card-actions,
+    .snippet-card-buttons {
+        gap: 7px;
+    }
+
+    .snippet-card-actions button,
+    .snippet-card-buttons button {
+        padding: 9px 12px;
+
+        font-size: 12px;
+    }
+
+    .snippets-footer {
+        flex-direction: column;
+        align-items: stretch;
+
+        gap: 14px;
+    }
+
+    .snippets-footer button {
+        width: 100%;
     }
 }
 
@@ -747,4 +1574,40 @@ footer {
         min-width: 0;
         flex: 1;
     }
+
+    .snippets-modal-content {
+        padding: 13px;
+    }
+
+    .snippet-form {
+        padding: 12px;
+    }
+
+    .snippet-form-buttons button {
+        flex: 1;
+        min-width: 0;
+
+        padding: 10px 8px;
+
+        font-size: 12px;
+    }
+}
+
+/* ========================================
+   REDUCED MOTION ACCESSIBILITY
+======================================== */
+
+@media (prefers-reduced-motion: reduce) {
+
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+    }
+
+    button:hover:not(:disabled) {
+        transform: none;
+    }
+
 }

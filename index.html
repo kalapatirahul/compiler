@@ -14,7 +14,10 @@
 
 <body>
 
+    <!-- HEADER -->
+
     <header class="topbar">
+
         <div class="brand">
             <span class="brand-icon">&lt;/&gt;</span>
             <span>Code Compiler</span>
@@ -177,6 +180,8 @@
 
         <section id="editorPage" class="editor-panel hidden">
 
+            <!-- EDITOR TOOLBAR -->
+
             <div class="toolbar">
 
                 <div class="language-group">
@@ -205,6 +210,32 @@
 
                 <div class="toolbar-buttons">
 
+                    <!-- BEAUTIFY BUTTON -->
+
+                    <button
+                        id="beautifyBtn"
+                        class="beautify-btn"
+                        type="button"
+                        title="Automatically format Java code"
+                    >
+                        Beautify
+                    </button>
+
+                    <!-- SNIPPETS BUTTON -->
+
+                    <button
+                        id="snippetsBtn"
+                        class="snippets-btn"
+                        type="button"
+                        title="Manage your personal code snippets"
+                        aria-haspopup="dialog"
+                        aria-controls="snippetsModal"
+                    >
+                        Snippets
+                    </button>
+
+                    <!-- CLEAR CODE BUTTON -->
+
                     <button
                         id="clearBtn"
                         class="secondary-btn"
@@ -212,6 +243,8 @@
                     >
                         Clear Code
                     </button>
+
+                    <!-- RUN BUTTON -->
 
                     <button
                         id="runBtn"
@@ -221,6 +254,8 @@
                         ▶ Run
                     </button>
 
+                    <!-- STOP BUTTON -->
+
                     <button
                         id="stopBtn"
                         class="stop-btn"
@@ -229,6 +264,8 @@
                     >
                         ■ Stop
                     </button>
+
+                    <!-- BACK BUTTON -->
 
                     <button
                         id="editorBackBtn"
@@ -242,14 +279,24 @@
 
             </div>
 
+            <!-- FILE TAB -->
+
             <div class="file-tab">
+
                 <span class="file-dot"></span>
+
                 <span id="fileName">Main.java</span>
+
             </div>
+
+            <!-- CODE WINDOW -->
 
             <div class="code-window">
 
-                <div id="lineNumbers" class="line-numbers">1</div>
+                <div
+                    id="lineNumbers"
+                    class="line-numbers"
+                >1</div>
 
                 <textarea
                     id="codeEditor"
@@ -263,6 +310,15 @@
                 ></textarea>
 
             </div>
+
+            <!-- EDITOR STATUS -->
+
+            <p
+                id="editorStatus"
+                class="editor-status"
+                role="status"
+                aria-live="polite"
+            ></p>
 
             <!-- OUTPUT TERMINAL -->
 
@@ -310,7 +366,10 @@
 
                     </div>
 
-                    <div id="terminalStatus" class="terminal-status">
+                    <div
+                        id="terminalStatus"
+                        class="terminal-status"
+                    >
                         Ready
                     </div>
 
@@ -327,8 +386,257 @@
 
     </main>
 
+    <!-- PERSONAL SNIPPETS POPUP -->
+
+    <dialog
+        id="snippetsModal"
+        class="snippets-modal"
+        aria-labelledby="snippetsHeading"
+    >
+
+        <div class="snippets-modal-content">
+
+            <!-- SNIPPETS HEADER -->
+
+            <div class="snippets-header">
+
+                <div>
+
+                    <h2 id="snippetsHeading">
+                        My Snippets
+                    </h2>
+
+                    <p class="snippets-subtitle">
+                        Create and manage your reusable Java code.
+                    </p>
+
+                </div>
+
+                <button
+                    id="closeSnippetsBtn"
+                    class="modal-close-btn"
+                    type="button"
+                    aria-label="Close snippets"
+                >
+                    &times;
+                </button>
+
+            </div>
+
+            <!-- SNIPPETS ACTIONS -->
+
+            <div class="snippets-actions">
+
+                <input
+                    id="snippetSearch"
+                    class="snippet-search"
+                    type="search"
+                    placeholder="Search snippets..."
+                    autocomplete="off"
+                    aria-label="Search snippets"
+                >
+
+                <button
+                    id="addSnippetBtn"
+                    class="primary-btn add-snippet-btn"
+                    type="button"
+                >
+                    + Add Snippet
+                </button>
+
+            </div>
+
+            <!-- SNIPPET COUNT -->
+
+            <div class="snippets-info">
+
+                <p
+                    id="snippetCount"
+                    class="snippet-count"
+                    aria-live="polite"
+                >
+                    0 snippets saved
+                </p>
+
+            </div>
+
+            <!-- ADD OR EDIT SNIPPET FORM -->
+
+            <form
+                id="snippetForm"
+                class="snippet-form hidden"
+            >
+
+                <h3 id="snippetFormTitle">
+                    Create New Snippet
+                </h3>
+
+                <!-- SNIPPET NAME -->
+
+                <label for="snippetName">
+                    Snippet Name
+                </label>
+
+                <input
+                    id="snippetName"
+                    type="text"
+                    placeholder="Example: Scanner Input"
+                    autocomplete="off"
+                    maxlength="60"
+                    required
+                >
+
+                <!-- SNIPPET SHORTCUT -->
+
+                <label for="snippetShortcut">
+                    Shortcut
+                </label>
+
+                <input
+                    id="snippetShortcut"
+                    type="text"
+                    placeholder="Example: scan"
+                    autocomplete="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    maxlength="30"
+                    pattern="[A-Za-z_$][A-Za-z0-9_$]*"
+                    title="Use letters, numbers, underscores or dollar signs. Do not start with a number."
+                    required
+                >
+
+                <p class="snippet-hint">
+                    Type your shortcut in the code editor and press
+                    Tab to insert the saved code.
+                </p>
+
+                <!-- SNIPPET LANGUAGE -->
+
+                <label for="snippetLanguage">
+                    Language
+                </label>
+
+                <select id="snippetLanguage">
+
+                    <option value="java">
+                        Java
+                    </option>
+
+                </select>
+
+                <!-- SNIPPET CODE -->
+
+                <label for="snippetCode">
+                    Java Code
+                </label>
+
+                <textarea
+                    id="snippetCode"
+                    class="snippet-code-editor"
+                    rows="8"
+                    placeholder="Enter your reusable Java code here..."
+                    spellcheck="false"
+                    autocomplete="off"
+                    autocapitalize="off"
+                    autocorrect="off"
+                    maxlength="20000"
+                    required
+                ></textarea>
+
+                <!-- SNIPPET ERROR -->
+
+                <p
+                    id="snippetError"
+                    class="error"
+                    role="alert"
+                ></p>
+
+                <!-- FORM BUTTONS -->
+
+                <div class="snippet-form-buttons">
+
+                    <button
+                        id="cancelSnippetBtn"
+                        class="secondary-btn"
+                        type="button"
+                    >
+                        Cancel
+                    </button>
+
+                    <button
+                        id="saveSnippetBtn"
+                        class="primary-btn"
+                        type="submit"
+                    >
+                        Save Snippet
+                    </button>
+
+                </div>
+
+            </form>
+
+            <!-- SNIPPET LIST -->
+
+            <div
+                id="snippetsList"
+                class="snippets-list"
+            >
+
+                <!-- Saved snippets will appear here -->
+
+            </div>
+
+            <!-- EMPTY STATE -->
+
+            <div
+                id="snippetsEmpty"
+                class="snippets-empty"
+            >
+
+                <div class="snippets-empty-icon">
+                    { }
+                </div>
+
+                <h3>No snippets saved yet</h3>
+
+                <p>
+                    Click Add Snippet to create your first
+                    reusable Java code snippet.
+                </p>
+
+            </div>
+
+            <!-- SNIPPETS FOOTER -->
+
+            <div class="snippets-footer">
+
+                <p class="snippet-hint">
+                    Create your own snippets and reuse them
+                    whenever you write Java programs.
+                </p>
+
+                <button
+                    id="doneSnippetsBtn"
+                    class="secondary-btn"
+                    type="button"
+                >
+                    Done
+                </button>
+
+            </div>
+
+        </div>
+
+    </dialog>
+
+    <!-- FOOTER -->
+
     <footer>
-        <p>AMIH · Advanced Mechanism Integration Hub</p>
+
+        <p>
+            AMIH · Advanced Mechanism Integration Hub
+        </p>
+
     </footer>
 
 </body>
