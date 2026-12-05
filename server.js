@@ -2,7 +2,7 @@ const express = require("express");
 const http = require("http");
 const WebSocket = require("ws");
 const path = require("path");
-const admin = require("firebase-admin");
+const { FieldValue } = require("firebase-admin/firestore");
 const db = require("./firebase-config");
 
 const app = express();
@@ -272,6 +272,8 @@ app.post("/api/activity", async (req, res) => {
 
         }
 
+        // STUDENT ACTIVITY DATA
+
         const activityData = {
 
             rollNumber: rollNumber,
@@ -282,8 +284,7 @@ app.post("/api/activity", async (req, res) => {
 
             sessionId: sessionId,
 
-            timestamp:
-                admin.firestore.FieldValue.serverTimestamp()
+            timestamp: FieldValue.serverTimestamp()
 
         };
 
