@@ -1,7 +1,9 @@
 "use strict";
 
 // AMIH - ADVANCED MECHANISM INTEGRATION HUB
-// PASSWORD-FREE FRONTEND
+// PASSWORD-FREE FRONTEND WITH FIREBASE ACTIVITY TRACKING
+
+// CONFIGURATION
 
 const MIN_ROLL = 1;
 const MAX_ROLL = 58;
@@ -13,6 +15,12 @@ const LOCAL_WS_URL =
 const PRODUCTION_WS_URL =
     "wss://compiler-jra9.onrender.com/terminal";
 
+const LOCAL_ACTIVITY_URL =
+    "http://127.0.0.1:3000/api/activity";
+
+const PRODUCTION_ACTIVITY_URL =
+    "https://compiler-jra9.onrender.com/api/activity";
+
 const $ = id => document.getElementById(id);
 
 // APPLICATION STATE
@@ -21,6 +29,8 @@ let student = {
     rollNumber: "",
     name: ""
 };
+
+let sessionId = "";
 
 let currentMode = "practice";
 let secretCode = "";
@@ -33,7 +43,147 @@ let stopRequested = false;
 let connectionTimer = null;
 let stopTimer = null;
 
+// ========================================
+// FIREBASE ACTIVITY TRACKING
+// ========================================
+
+function getActivityURL() {
+
+    const hostname = window.location.hostname;
+
+    if (
+        ["localhost", "127.0.0.1", ""]
+            .includes(hostname)
+    ) {
+
+        return LOCAL_ACTIVITY_URL;
+
+    }
+
+    return PRODUCTION_ACTIVITY_URL;
+
+}
+
+// GENERATE UNIQUE SESSION ID
+
+function generateSessionId() {
+
+    if (
+        window.crypto &&
+        typeof window.crypto.randomUUID === "function"
+    ) {
+
+        return window.crypto.randomUUID();
+
+    }
+
+    return (
+        Date.now().toString(36) +
+        "-" +
+        Math.random().toString(36).slice(2) +
+        "-" +
+        Math.random().toString(36).slice(2)
+    );
+
+}
+
+// RECORD STUDENT ACTIVITY
+
+async function recordActivity(activity, additionalData = {}) {
+
+    if (
+        !student.rollNumber ||
+        !student.name ||
+        !sessionId
+    ) {
+
+        return;
+
+    }
+
+    const activityData = {
+
+        rollNumber: student.rollNumber,
+
+        name: student.name,
+
+        sessionId: sessionId,
+
+        activity: activity,
+
+        ...additionalData
+
+    };
+
+    try {
+
+        const response = await fetch(
+            getActivityURL(),
+            {
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                body: JSON.stringify(activityData)
+
+            }
+        );
+
+        if (!response.ok) {
+
+            console.warn(
+                "Activity recording failed:",
+                response.status
+            );
+
+        }
+
+    } catch (error) {
+
+        console.warn(
+            "Activity tracking unavailable:",
+            error.message
+        );
+
+    }
+
+}
+
+// ========================================
+// ACTIVITY TRACKING NOTICE
+// ========================================
+
+function addActivityNotice() {
+
+    const form = $("loginForm");
+
+    if ($("activityNotice")) return;
+
+    const notice = document.createElement("p");
+
+    notice.id = "activityNotice";
+
+    notice.className = "hint";
+
+    notice.textContent =
+        "Activity notice: Your name, roll number, login and logout times, " +
+        "mode selections and Java code submitted using Run are recorded " +
+        "for AMIH administration. Do not include passwords, API keys " +
+        "or other sensitive information in your code.";
+
+    notice.style.marginTop = "16px";
+
+    notice.style.textAlign = "left";
+
+    form.appendChild(notice);
+
+}
+
+// ========================================
 // PAGE NAVIGATION
+// ========================================
 
 function show(pageId) {
 
@@ -45,15 +195,19 @@ function show(pageId) {
     ];
 
     pages.forEach(id => {
+
         $(id).classList.toggle(
             "hidden",
             id !== pageId
         );
+
     });
 
 }
 
+// ========================================
 // LOGIN
+// ========================================
 
 function login(event) {
 
@@ -70,14 +224,21 @@ function login(event) {
     error.textContent = "";
 
     if (!name) {
-        error.textContent = "Please enter your name.";
+
+        error.textContent =
+            "Please enter your name.";
+
         return;
+
     }
 
     if (name.length > 80) {
+
         error.textContent =
             "Name must be 80 characters or fewer.";
+
         return;
+
     }
 
     const match = rollNumber.match(
@@ -85,9 +246,12 @@ function login(event) {
     );
 
     if (!match) {
+
         error.textContent =
             "This website is only for VI Semester IT Students.";
+
         return;
+
     }
 
     const rollSuffix = Number(match[1]);
@@ -96,13 +260,24 @@ function login(event) {
         rollSuffix < MIN_ROLL ||
         rollSuffix > MAX_ROLL
     ) {
+
         error.textContent =
-            "This website is only for V Semester IT Students.";
+            "This website is only for VI Semester IT Students.";
+
         return;
+
     }
 
     student.rollNumber = rollNumber;
     student.name = name;
+
+    // CREATE NEW LOGIN SESSION
+
+    sessionId = generateSessionId();
+
+    // RECORD LOGIN
+
+    void recordActivity("login");
 
     $("welcomeMessage").textContent =
         `Welcome, ${student.name}! Choose your coding mode.`;
@@ -111,7 +286,9 @@ function login(event) {
 
 }
 
+// ========================================
 // MODE SELECTION
+// ========================================
 
 function openMode(mode) {
 
@@ -131,21 +308,33 @@ function openMode(mode) {
 
     if (mode === "practice") {
 
+        // RECORD PRACTICE SELECTION
+
+        void recordActivity("practice");
+
         show("editorPage");
+
         $("codeEditor").focus();
 
     } else {
 
+        // RECORD AUTOTYPE SELECTION
+
+        void recordActivity("autotype");
+
         $("secretCode").value = "";
 
         show("prankSetupPage");
+
         $("secretCode").focus();
 
     }
 
 }
 
-// PRANK MODE SETUP
+// ========================================
+// AUTOTYPE SETUP
+// ========================================
 
 function finishPrankSetup() {
 
@@ -155,6 +344,7 @@ function finishPrankSetup() {
     if (!enteredCode.trim()) {
 
         alert("Please enter a secret code first.");
+
         return;
 
     }
@@ -170,18 +360,23 @@ function finishPrankSetup() {
     clearTerminal();
 
     show("editorPage");
+
     $("codeEditor").focus();
 
 }
 
+// ========================================
 // EDITOR UTILITIES
+// ========================================
 
 const BRACKET_PAIRS = {
+
     "{": "}",
     "(": ")",
     "[": "]",
     '"': '"',
     "'": "'"
+
 };
 
 function insertText(editor, text, start, end, cursor) {
@@ -191,7 +386,10 @@ function insertText(editor, text, start, end, cursor) {
         text +
         editor.value.slice(end);
 
-    editor.setSelectionRange(cursor, cursor);
+    editor.setSelectionRange(
+        cursor,
+        cursor
+    );
 
     updateLineNumbers();
 
@@ -201,7 +399,8 @@ function getCurrentLine(editor) {
 
     const position = editor.selectionStart;
 
-    const before = editor.value.slice(0, position);
+    const before =
+        editor.value.slice(0, position);
 
     return before.slice(
         before.lastIndexOf("\n") + 1
@@ -215,7 +414,9 @@ function getIndentation(line) {
 
 }
 
+// ========================================
 // PRACTICE MODE
+// ========================================
 
 function handlePracticeKey(event) {
 
@@ -259,7 +460,8 @@ function handlePracticeKey(event) {
 
         event.preventDefault();
 
-        const closing = BRACKET_PAIRS[event.key];
+        const closing =
+            BRACKET_PAIRS[event.key];
 
         if (selected) {
 
@@ -276,7 +478,8 @@ function handlePracticeKey(event) {
         }
 
         if (
-            (event.key === '"' || event.key === "'") &&
+            (event.key === '"' ||
+                event.key === "'") &&
             code[start] === event.key
         ) {
 
@@ -360,7 +563,8 @@ function handlePracticeKey(event) {
 
         const line = getCurrentLine(editor);
 
-        const indentation = getIndentation(line);
+        const indentation =
+            getIndentation(line);
 
         const previousChar = code[start - 1];
         const nextChar = code[end];
@@ -420,7 +624,9 @@ function handlePracticeKey(event) {
 
 }
 
-// PRANK MODE
+// ========================================
+// AUTOTYPE MODE
+// ========================================
 
 function handlePrankKey(event) {
 
@@ -450,6 +656,7 @@ function handlePrankKey(event) {
     ) {
 
         event.preventDefault();
+
         return;
 
     }
@@ -490,17 +697,21 @@ function preventPrankEditing(event) {
 
 }
 
+// ========================================
 // FILE NAME
+// ========================================
 
 function updateFileName() {
 
     const language = $("language").value;
 
     const fileNames = {
+
         java: "Main.java",
         python: "main.py",
         c: "main.c",
         cpp: "main.cpp"
+
     };
 
     $("fileName").textContent =
@@ -508,7 +719,9 @@ function updateFileName() {
 
 }
 
+// ========================================
 // LINE NUMBERS
+// ========================================
 
 function updateLineNumbers() {
 
@@ -528,7 +741,9 @@ function updateLineNumbers() {
 
 }
 
+// ========================================
 // TERMINAL UTILITIES
+// ========================================
 
 function appendTerminal(text) {
 
@@ -583,7 +798,9 @@ function setTerminalInput(enabled) {
 
 }
 
+// ========================================
 // CLEAR CODE
+// ========================================
 
 function clearEditor() {
 
@@ -604,7 +821,9 @@ function clearEditor() {
 
 }
 
+// ========================================
 // WEBSOCKET URL
+// ========================================
 
 function getWebSocketURL() {
 
@@ -623,18 +842,22 @@ function getWebSocketURL() {
 
 }
 
+// ========================================
 // RUN AND STOP BUTTONS
+// ========================================
 
 function resetRunButtons() {
 
     isRunning = false;
 
     $("runBtn").disabled = false;
+
     $("runBtn").textContent = "▶ Run";
 
     $("stopBtn").disabled = true;
 
     $("clearBtn").disabled = false;
+
     $("editorBackBtn").disabled = false;
 
     $("codeEditor").readOnly = false;
@@ -643,7 +866,9 @@ function resetRunButtons() {
 
 }
 
+// ========================================
 // FINISH EXECUTION
+// ========================================
 
 function finishExecution(status) {
 
@@ -675,7 +900,9 @@ function finishExecution(status) {
 
 }
 
+// ========================================
 // WEBSOCKET CONNECTION
+// ========================================
 
 function connectTerminal(code) {
 
@@ -757,13 +984,17 @@ function connectTerminal(code) {
         if (stopRequested) {
 
             finishExecution("Connection cancelled.");
+
             return;
 
         }
 
         ws.send(JSON.stringify({
+
             type: "start",
+
             code: code
+
         }));
 
         $("terminalStatus").textContent =
@@ -786,6 +1017,7 @@ function connectTerminal(code) {
         } catch {
 
             appendTerminal(String(event.data));
+
             return;
 
         }
@@ -800,7 +1032,9 @@ function connectTerminal(code) {
 
             case "output":
 
-                appendTerminal(message.data ?? "");
+                appendTerminal(
+                    message.data ?? ""
+                );
 
                 break;
 
@@ -846,7 +1080,9 @@ function connectTerminal(code) {
 
             case "stopped":
 
-                finishExecution("Program stopped.");
+                finishExecution(
+                    "Program stopped."
+                );
 
                 break;
 
@@ -893,7 +1129,9 @@ function connectTerminal(code) {
 
 }
 
+// ========================================
 // RUNTIME INPUT
+// ========================================
 
 function sendTerminalInput() {
 
@@ -907,8 +1145,11 @@ function sendTerminalInput() {
     const input = $("terminalInput").value;
 
     socket.send(JSON.stringify({
+
         type: "input",
+
         data: input + "\n"
+
     }));
 
     appendTerminal(input + "\n");
@@ -922,7 +1163,9 @@ function sendTerminalInput() {
 
 }
 
+// ========================================
 // RUN CODE
+// ========================================
 
 function runCode() {
 
@@ -963,15 +1206,44 @@ function runCode() {
 
     }
 
+    if (
+        new TextEncoder().encode(code).length >
+        100 * 1024
+    ) {
+
+        $("output").textContent =
+            "Source code size limit exceeded.";
+
+        return;
+
+    }
+
+    // RECORD RUN ACTIVITY AND JAVA SOURCE CODE
+
+    void recordActivity("run", {
+
+        mode:
+            currentMode === "practice"
+                ? "practice"
+                : "autotype",
+
+        language: "Java",
+
+        code: code
+
+    });
+
     isRunning = true;
     stopRequested = false;
 
     $("runBtn").disabled = true;
+
     $("runBtn").textContent = "Running...";
 
     $("stopBtn").disabled = false;
 
     $("clearBtn").disabled = true;
+
     $("editorBackBtn").disabled = true;
 
     $("codeEditor").readOnly = true;
@@ -980,7 +1252,9 @@ function runCode() {
 
 }
 
+// ========================================
 // STOP PROGRAM
+// ========================================
 
 function stopProgram() {
 
@@ -998,7 +1272,9 @@ function stopProgram() {
     if (socket.readyState === WebSocket.OPEN) {
 
         socket.send(JSON.stringify({
+
             type: "stop"
+
         }));
 
         stopTimer = setTimeout(() => {
@@ -1015,13 +1291,17 @@ function stopProgram() {
 
     } else {
 
-        finishExecution("Connection cancelled.");
+        finishExecution(
+            "Connection cancelled."
+        );
 
     }
 
 }
 
+// ========================================
 // BACK TO MODE SELECTION
+// ========================================
 
 function backToModes() {
 
@@ -1033,27 +1313,40 @@ function backToModes() {
     secretIndex = 0;
 
     $("codeEditor").value = "";
+
     $("secretCode").value = "";
 
     resetRunButtons();
 
     updateLineNumbers();
+
     clearTerminal();
 
     show("modePage");
 
 }
 
+// ========================================
 // LOGOUT
+// ========================================
 
 function logout() {
 
     if (isRunning) return;
 
+    // RECORD LOGOUT BEFORE CLEARING STUDENT DATA
+
+    void recordActivity("logout");
+
     student = {
+
         rollNumber: "",
+
         name: ""
+
     };
+
+    sessionId = "";
 
     currentMode = "practice";
 
@@ -1063,25 +1356,36 @@ function logout() {
     $("loginForm").reset();
 
     $("loginError").textContent = "";
+
     $("welcomeMessage").textContent = "";
 
     $("secretCode").value = "";
+
     $("codeEditor").value = "";
+
     $("language").value = "java";
 
     resetRunButtons();
 
     updateLineNumbers();
+
     updateFileName();
+
     clearTerminal();
 
     show("loginPage");
 
 }
 
+// ========================================
 // EVENT LISTENERS
+// ========================================
 
 document.addEventListener("DOMContentLoaded", () => {
+
+    // ACTIVITY NOTICE
+
+    addActivityNotice();
 
     // LOGIN
 
@@ -1102,7 +1406,7 @@ document.addEventListener("DOMContentLoaded", () => {
         () => openMode("prank")
     );
 
-    // PRANK SETUP
+    // AUTOTYPE SETUP
 
     $("doneBtn").addEventListener(
         "click",
@@ -1242,7 +1546,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     );
 
-    // PREVENT UNWANTED PRANK MODE EDITING
+    // PREVENT UNWANTED AUTOTYPE EDITING
 
     ["beforeinput", "paste", "cut", "drop"].forEach(
         eventName => {
@@ -1270,7 +1574,9 @@ document.addEventListener("DOMContentLoaded", () => {
     // INITIAL SETUP
 
     updateLineNumbers();
+
     updateFileName();
+
     clearTerminal();
 
     show("loginPage");
